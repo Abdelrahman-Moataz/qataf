@@ -99,7 +99,7 @@ def health():
 def run_sync_endpoint(req: RunRequest):
     """Same work, answered in one response. For hosts that stop the process after it."""
     if not req.input.strip():
-        raise HTTPException(400, "اكتب لينك أو جملة الأول")
+        raise HTTPException(400, "Type a link or a phrase first")
     lines: list[str] = []
     try:
         result = pipeline.run_sync(
@@ -125,7 +125,7 @@ def run_sync_endpoint(req: RunRequest):
 @app.post("/api/run")
 def start_run(req: RunRequest):
     if not req.input.strip():
-        raise HTTPException(400, "اكتب لينك أو جملة الأول")
+        raise HTTPException(400, "Type a link or a phrase first")
     job_id = uuid.uuid4().hex[:12]
     with LOCK:
         JOBS[job_id] = {"id": job_id, "status": "running", "log": [], "rows": [], "columns": []}
@@ -139,7 +139,7 @@ def job_state(job_id: str):
     with LOCK:
         job = JOBS.get(job_id)
     if not job:
-        raise HTTPException(404, "مفيش الشغلانة دي")
+        raise HTTPException(404, "No such job")
     return JSONResponse(job)
 
 
@@ -149,7 +149,7 @@ def job_xlsx(job_id: str):
         job = JOBS.get(job_id)
     path = (job or {}).get("xlsx") or ""
     if not path or not os.path.exists(path):
-        raise HTTPException(404, "الملف لسه مش جاهز")
+        raise HTTPException(404, "The file is not ready yet")
     return FileResponse(path, filename=os.path.basename(path),
                         media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
 
@@ -157,7 +157,7 @@ def job_xlsx(job_id: str):
 @app.post("/api/export")
 def export_edited(req: ExportRequest):
     if not req.rows:
-        raise HTTPException(400, "مفيش صفوف")
+        raise HTTPException(400, "No rows")
     stamp = dt.datetime.now().strftime("%Y%m%d-%H%M%S")
     path = os.path.join(DATA, f"qataf-{stamp}.xlsx")
     meta = {
@@ -175,10 +175,10 @@ def export_edited(req: ExportRequest):
 @app.get("/api/file/{name}")
 def get_file(name: str):
     if "/" in name or not name.endswith(".xlsx"):
-        raise HTTPException(400, "اسم ملف غلط")
+        raise HTTPException(400, "Bad file name")
     path = os.path.join(DATA, name)
     if not os.path.exists(path):
-        raise HTTPException(404, "الملف مش موجود")
+        raise HTTPException(404, "File not found")
     return FileResponse(path, filename=name,
                         media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
 

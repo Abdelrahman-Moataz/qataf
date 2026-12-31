@@ -112,7 +112,7 @@ def _addr(tags: dict) -> str:
         tags.get("addr:district") or tags.get("addr:suburb") or tags.get("addr:neighbourhood"),
         tags.get("addr:city"),
     ]
-    return "، ".join(p for p in parts if p)
+    return ", ".join(p for p in parts if p)
 
 
 def _row(el: dict, label_ar: str) -> dict:
@@ -145,11 +145,11 @@ async def lookup(client: httpx.AsyncClient, query: str, limit: int = 200, log=No
     if not found["place"]:
         return None
     if log:
-        log(f"سؤال عن أماكن: {found['label_ar']} في {found['place']}")
+        log(f"Place question: {found['label_en']} in {found['place']}")
     place = await geocode(client, found["place"])
     if not place:
         if log:
-            log(f"مش لاقي المكان: {found['place']}")
+            log(f"Cannot find the place: {found['place']}")
         return None
     south, west, north, east = place["bbox"]
     bbox = f"{south},{west},{north},{east}"
@@ -163,17 +163,17 @@ async def lookup(client: httpx.AsyncClient, query: str, limit: int = 200, log=No
                                  headers={"User-Agent": UA}, timeout=60)
         if resp.status_code != 200:
             if log:
-                log(f"OpenStreetMap رد بـ{resp.status_code}")
+                log(f"OpenStreetMap answered {resp.status_code}")
             return None
         elements = resp.json().get("elements", [])
     except Exception as exc:  # noqa: BLE001
         if log:
-            log(f"OpenStreetMap فشل: {type(exc).__name__}")
+            log(f"OpenStreetMap failed: {type(exc).__name__}")
         return None
 
     rows, seen = [], set()
     for el in elements:
-        row = _row(el, found["label_ar"])
+        row = _row(el, found["label_en"])
         if not row.get("name"):
             continue
         key = row["name"].strip().lower()
@@ -182,11 +182,11 @@ async def lookup(client: httpx.AsyncClient, query: str, limit: int = 200, log=No
         seen.add(key)
         rows.append(row)
     if log:
-        log(f"OpenStreetMap: {len(rows)} صف من {place['display_name'][:60]}")
+        log(f"OpenStreetMap: {len(rows)} rows from {place['display_name'][:60]}")
     return {
         "rows": rows,
         "place": place["display_name"],
-        "label": found["label_ar"],
+        "label": found["label_en"],
         "attribution": ATTRIBUTION,
         "strategy": "osm",
     }

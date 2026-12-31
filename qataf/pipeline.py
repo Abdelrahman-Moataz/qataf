@@ -34,7 +34,7 @@ async def run(query: str, fields: list[str] | None = None, max_pages: int = 5,
 
         if lines and len(urls) == len(lines):
             seeds = [{"url": discover.normalize_url(u), "title": ""} for u in urls[:max(1, max_pages)]]
-            say(f"{len(seeds)} لينك:")
+            say(f"{len(seeds)} links:")
             for s_ in seeds:
                 say("  " + s_["url"])
         else:
@@ -56,15 +56,15 @@ async def run(query: str, fields: list[str] | None = None, max_pages: int = 5,
                     plan = await llm.plan(query)
                     if plan.get("queries"):
                         queries = plan["queries"][:2]
-                        say("خططت البحث: " + " | ".join(queries))
+                        say("Planned search: " + " | ".join(queries))
                     if plan.get("fields") and not fields:
                         fields = plan["fields"]
-                        say("الأعمدة المقترحة: " + ", ".join(fields))
+                        say("Suggested columns: " + ", ".join(fields))
                 for q in queries:
-                    say(f"بدوّر: {q}")
+                    say(f"Searching: {q}")
                     found = await discover.search(fetcher, q, limit=max(2, max_pages // len(queries) + 1))
                     if not found:
-                        say("  مفيش نتايج بحث — محتاج مفتاح بحث (Brave/Tavily) أو جرّب من نت البيت")
+                        say("  no search results: this needs a search key (Brave/Tavily), or run it from a home connection")
                     seeds.extend(found)
                     if len(seeds) >= max_pages:
                         break
@@ -77,19 +77,19 @@ async def run(query: str, fields: list[str] | None = None, max_pages: int = 5,
                     trimmed.append(s_)
                 seeds = trimmed[:max_pages]
                 if seeds:
-                    say(f"هفتح {len(seeds)} صفحة")
+                    say(f"Opening {len(seeds)} pages")
 
         for seed in seeds:
             url = seed["url"]
             say(f"→ {url}")
             got = await fetcher.get(url)
             if got["error"]:
-                say(f"  فشل: {got['error']}")
+                say(f"  failed: {got['error']}")
                 continue
             sources.append(got["url"])
             page = extract(got["html"], got["url"])
             if len(page["rows"]) < 3 and render_js:
-                say("  الصفحة بتبني نفسها بـJavaScript، هفتحها في Chrome")
+                say("  the page builds itself with JavaScript, opening it in Chrome")
                 dom = fetch.render(got["url"])
                 if dom:
                     rendered = extract(dom, got["url"])
@@ -97,15 +97,15 @@ async def run(query: str, fields: list[str] | None = None, max_pages: int = 5,
                         page = rendered
                         page["strategy"] = "cards (js)"
                 else:
-                    say("  مفيش Chrome على الجهاز — سبت الصفحة زي ما هي")
+                    say("  no Chrome on this machine, left the page as it is")
             strategies[page["strategy"]] = strategies.get(page["strategy"], 0) + 1
             page_rows = page["rows"]
             if not page_rows and page["text"] and use_llm and llm.available():
-                say("  مفيش استخراج مباشر، بجرّب الموديل على نص الصفحة")
+                say("  no direct extraction, trying the model on the page text")
                 page_rows = await llm.structure(page["text"], query, fields)
                 if page_rows:
                     strategies["llm"] = strategies.get("llm", 0) + 1
-            say(f"  {len(page_rows)} صف ({page['strategy']})")
+            say(f"  {len(page_rows)} rows ({page['strategy']})")
             for row in page_rows:
                 row.setdefault("source_page", got["url"])
             rows.extend(page_rows)
@@ -119,7 +119,7 @@ async def run(query: str, fields: list[str] | None = None, max_pages: int = 5,
             columns = order_columns(rows, [f for f in fields if f in present])
         else:
             columns = order_columns(rows)
-        say(f"الإجمالي بعد شيل التكرار: {len(rows)} صف")
+        say(f"Total after removing duplicates: {len(rows)} rows")
 
         out_dir = paths.data_dir(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
         stamp = dt.datetime.now().strftime("%Y%m%d-%H%M%S")

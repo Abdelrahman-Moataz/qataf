@@ -1,4 +1,4 @@
-"""Excel output: styled, filtered, RTL when the data is Arabic."""
+"""Excel output: styled, filtered, left to right."""
 from __future__ import annotations
 
 import datetime as dt
@@ -16,7 +16,7 @@ WIDTHS = {
     "hours": 26, "website": 30, "lat": 11, "lon": 11,
 }
 URL_COLS = ("link", "image", "website", "source_page")
-URL_WIDTH = 34
+URL_WIDTH = 42
 URL_TEXT_MAX = 40
 WRAP_COLS = ("name", "name_en", "description", "address", "hours")
 
@@ -24,7 +24,6 @@ HEADER_FILL = PatternFill("solid", fgColor="0F172A")
 HEADER_FONT = Font(color="FFFFFF", bold=True, size=11)
 THIN = Side(style="thin", color="D6DBE5")
 BORDER = Border(bottom=THIN)
-ARABIC = re.compile(r"[\u0600-\u06FF]")
 
 
 def _label(col: str) -> str:
@@ -56,10 +55,7 @@ def build(rows: list[dict], columns: list[str], meta: dict, path: str) -> str:
     wb = Workbook()
     ws = wb.active
     ws.title = (meta.get("title") or "Data")[:28] or "Data"
-    sample = " ".join(str(v) for row in rows[:20] for v in row.values())
-    rtl = bool(ARABIC.search(sample))
-    if rtl:
-        ws.sheet_view.rightToLeft = True
+    ws.sheet_view.rightToLeft = False
 
     for i, col in enumerate(columns, start=1):
         cell = ws.cell(row=1, column=i, value=_label(col))
@@ -105,18 +101,18 @@ def build(rows: list[dict], columns: list[str], meta: dict, path: str) -> str:
     about["A1"] = "Qataf"
     about["A1"].font = Font(bold=True, size=14)
     lines = [
-        ("ما طلبته", meta.get("query", "")),
-        ("عدد الصفوف", len(rows)),
-        ("اتجمع إمتى", meta.get("created_at", "")),
-        ("الصفحات", len(meta.get("sources", []))),
+        ("Query", meta.get("query", "")),
+        ("Rows", len(rows)),
+        ("Collected", meta.get("created_at", "")),
+        ("Pages", len(meta.get("sources", []))),
     ]
     if meta.get("attribution"):
-        lines.append(("المصدر", meta["attribution"]))
+        lines.append(("Source", meta["attribution"]))
     for i, (k, v) in enumerate(lines, start=3):
         about.cell(row=i, column=1, value=k).font = Font(bold=True)
         about.cell(row=i, column=2, value=v)
     src_row = 9 + (1 if meta.get("attribution") else 0)
-    about.cell(row=src_row, column=1, value="المصادر").font = Font(bold=True)
+    about.cell(row=src_row, column=1, value="Sources").font = Font(bold=True)
     for i, src in enumerate(meta.get("sources", [])[:200], start=src_row + 1):
         cell = about.cell(row=i, column=2, value=short_url(src) if str(src).startswith("http") else src)
         if str(src).startswith("http"):

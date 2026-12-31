@@ -1,9 +1,9 @@
 <!DOCTYPE html>
-<html lang="ar" dir="rtl">
+<html lang="en" dir="ltr">
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>Qataf — لينك أو جملة، وتطلع Excel</title>
+<title>Qataf — a link or a phrase in, Excel out</title>
 <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
 <style>
   :root{
@@ -90,39 +90,39 @@
 <div class="wrap">
   <header>
     <div class="brand">
-      <div class="mark">ق</div>
+      <div class="mark">Q</div>
       <div>
-        <h1>Qataf <span style="color:var(--muted);font-weight:400;font-size:14px">— قطْف</span></h1>
-        <div class="sub">لينك أو جملة… ترجعلك جدول وتنزّله Excel</div>
+        <h1>Qataf</h1>
+        <div class="sub">A link or a phrase in, a table out, ready to download as Excel</div>
       </div>
     </div>
-    <div class="pill" id="pill">نسخة الموبايل — شغّالة من المتصفح</div>
+    <div class="pill" id="pill">Phone version, runs in the browser</div>
   </header>
 
   <section class="card">
     <div class="row">
       <div class="inputwrap">
-        <input id="q" type="text" autocomplete="off" placeholder="https://example.com/list  أو  «مطاعم في القاهرة»" />
+        <input id="q" type="text" autocomplete="off" placeholder="https://example.com/list  or  restaurants in Cairo" />
       </div>
-      <button class="primary" id="go">اجمع الداتا</button>
+      <button class="primary" id="go">Collect data</button>
     </div>
 
     <div class="chips" id="chips">
-      <button class="chip">مطاعم في القاهرة</button>
-      <button class="chip">كافيهات في المعادي</button>
-      <button class="chip">صيدليات في الجيزة</button>
-      <button class="chip">فنادق في دبي</button>
+      <button class="chip">restaurants in Cairo</button>
+      <button class="chip">cafes in Maadi</button>
+      <button class="chip">pharmacies in Giza</button>
+      <button class="chip">hotels in Dubai</button>
       <button class="chip">https://books.toscrape.com/</button>
     </div>
 
     <div class="opts">
-      <label>الأعمدة <input id="fields" type="text" placeholder="الاسم, العنوان, التليفون" /></label>
-      <label>صفحات <input id="pages" type="number" min="1" max="6" value="2" /></label>
+      <label>Columns <input id="fields" type="text" placeholder="name, address, phone" /></label>
+      <label>Pages <input id="pages" type="number" min="1" max="6" value="2" /></label>
     </div>
     <div class="hint">
-      أسئلة الأماكن (مطاعم، كافيهات، صيدليات…) بتيجي من
+      Place questions (restaurants, cafes, pharmacies…) come from
       <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener" style="color:#7cc4ff">OpenStreetMap</a>
-      © contributors (ODbL) — ببلاش ومن غير مفتاح. أي لينك بيفتحه المتصفح ويقراه.
+      © contributors (ODbL), free and no key needed. Any link the browser can open and read.
     </div>
 
     <div class="log" id="log"></div>
@@ -131,53 +131,53 @@
   <section class="result" id="result">
     <div class="resulthead">
       <div>
-        <div class="count">وصلت <b id="rowCount">0</b> صف</div>
+        <div class="count">Got <b id="rowCount">0</b> rows</div>
         <div class="meta" id="runMeta"></div>
       </div>
       <div class="row">
-        <button class="ghost" id="again">جرّب تاني</button>
-        <button class="primary" id="dl">تنزيل Excel</button>
+        <button class="ghost" id="again">Run again</button>
+        <button class="primary" id="dl">Download Excel</button>
       </div>
     </div>
     <div class="cols" id="colChips"></div>
     <div class="tablewrap"><table id="tbl"><thead></thead><tbody></tbody></table></div>
-    <div class="hint">الخلايا قابلة للتعديل: دوس على أي خلية واكتب. التنزيل بياخد آخر نسخة عدّلتها.</div>
+    <div class="hint">Cells are editable: click any cell and type. The download takes your last edit.</div>
   </section>
 </div>
 <div class="toast" id="toast"></div>
 
 <script>
 const LABELS = {
-  name:"الاسم", name_en:"الاسم بالإنجليزي", category:"التصنيف", area:"المنطقة",
-  address:"العنوان", phone:"تليفون", rating:"التقييم", reviews:"عدد التقييمات",
-  price:"السعر", hours:"المواعيد", description:"الوصف", website:"الموقع",
-  link:"اللينك", image:"الصورة", source_page:"الصفحة", lat:"خط العرض", lon:"خط الطول"
+  name:"Name", name_en:"Name (English)", category:"Category", area:"Area",
+  address:"Address", phone:"Phone", rating:"Rating", reviews:"Reviews",
+  price:"Price", hours:"Hours", description:"Description", website:"Website",
+  link:"Link", image:"Image", source_page:"Source page", lat:"Latitude", lon:"Longitude"
 };
 const LTR = new Set(["link","website","image","source_page","lat","lon","phone","price"]);
 const ORDER = ["name","name_en","category","area","address","phone","rating","reviews","price","hours","description","website","link","image","lat","lon","source_page"];
 
 const CATS = [
-  [["مطاعم","مطعم","restaurant"],['["amenity"="restaurant"]','["amenity"="fast_food"]'],"مطاعم"],
-  [["كافيهات","كافيه","قهوة","cafe","coffee"],['["amenity"="cafe"]'],"كافيهات"],
-  [["فنادق","فندق","hotel"],['["tourism"="hotel"]'],"فنادق"],
-  [["صيدليات","صيدلية","pharmacy"],['["amenity"="pharmacy"]'],"صيدليات"],
-  [["جيم","جيمات","gym","fitness"],['["leisure"="fitness_centre"]'],"جيم"],
-  [["سوبر ماركت","سوبرماركت","supermarket"],['["shop"="supermarket"]'],"سوبر ماركت"],
-  [["مخابز","فرن","bakery"],['["shop"="bakery"]'],"مخابز"],
-  [["مستشفيات","مستشفى","hospital"],['["amenity"="hospital"]'],"مستشفيات"],
-  [["عيادات","عيادة","clinic"],['["amenity"="clinic"]','["amenity"="doctors"]'],"عيادات"],
-  [["أسنان","اسنان","dentist"],['["amenity"="dentist"]'],"أسنان"],
-  [["مدارس","مدرسة","school"],['["amenity"="school"]'],"مدارس"],
-  [["جامعات","جامعة","university"],['["amenity"="university"]'],"جامعات"],
-  [["كوركينج","coworking"],['["office"="coworking"]'],"كوركينج"],
-  [["حلاق","barber","hairdresser"],['["shop"="hairdresser"]'],"حلاقين"],
-  [["ملابس","clothes"],['["shop"="clothes"]'],"ملابس"],
-  [["بنوك","بنك","bank"],['["amenity"="bank"]'],"بنوك"],
-  [["بنزين","محطات وقود","fuel"],['["amenity"="fuel"]'],"محطات وقود"],
-  [["متاحف","متحف","museum"],['["tourism"="museum"]'],"متاحف"],
-  [["سينما","cinema"],['["amenity"="cinema"]'],"سينما"],
-  [["مكتبات","مكتبة","bookshop"],['["shop"="books"]'],"مكتبات"],
-  [["مغاسل","مغسلة","laundry"],['["shop"="laundry"]'],"مغاسل"],
+  [["مطاعم","مطعم","restaurant"],['["amenity"="restaurant"]','["amenity"="fast_food"]'],"restaurants"],
+  [["كافيهات","كافيه","قهوة","cafe","coffee"],['["amenity"="cafe"]'],"cafes"],
+  [["فنادق","فندق","hotel"],['["tourism"="hotel"]'],"hotels"],
+  [["صيدليات","صيدلية","pharmacy"],['["amenity"="pharmacy"]'],"pharmacies"],
+  [["جيم","جيمات","gym","fitness"],['["leisure"="fitness_centre"]'],"gyms"],
+  [["سوبر ماركت","سوبرماركت","supermarket"],['["shop"="supermarket"]'],"supermarkets"],
+  [["مخابز","فرن","bakery"],['["shop"="bakery"]'],"bakeries"],
+  [["مستشفيات","مستشفى","hospital"],['["amenity"="hospital"]'],"hospitals"],
+  [["عيادات","عيادة","clinic"],['["amenity"="clinic"]','["amenity"="doctors"]'],"clinics"],
+  [["أسنان","اسنان","dentist"],['["amenity"="dentist"]'],"dentists"],
+  [["مدارس","مدرسة","school"],['["amenity"="school"]'],"schools"],
+  [["جامعات","جامعة","university"],['["amenity"="university"]'],"universities"],
+  [["كوركينج","coworking"],['["office"="coworking"]'],"coworking spaces"],
+  [["حلاق","barber","hairdresser"],['["shop"="hairdresser"]'],"barbers"],
+  [["ملابس","clothes"],['["shop"="clothes"]'],"clothing shops"],
+  [["بنوك","بنك","bank"],['["amenity"="bank"]'],"banks"],
+  [["بنزين","محطات وقود","fuel"],['["amenity"="fuel"]'],"fuel stations"],
+  [["متاحف","متحف","museum"],['["tourism"="museum"]'],"museums"],
+  [["سينما","cinema"],['["amenity"="cinema"]'],"cinemas"],
+  [["مكتبات","مكتبة","bookshop"],['["shop"="books"]'],"bookshops"],
+  [["مغاسل","مغسلة","laundry"],['["shop"="laundry"]'],"laundries"],
 ];
 const STOPS = ["أفضل","افضل","أحلى","احلى","أشهر","اشهر","best","top","all","the","of"];
 const PREPS = ["قريب من","جنب","في","فى","near","in","around","at"];
@@ -440,7 +440,7 @@ function orderCols(rows){
 
 async function run(){
   const input = $("q").value.trim();
-  if(!input){ toast("اكتب لينك أو جملة الأول"); return; }
+  if(!input){ toast("Type a link or a phrase first"); return; }
   state.query = input; state.hidden = new Set(); state.rows = [];
   $("log").textContent = ""; $("result").classList.remove("show");
   $("go").disabled = true;
@@ -455,24 +455,24 @@ async function run(){
         const url = normUrl(u);
         log("→ " + url);
         const page = await fetchPage(url);
-        if(!page){ log("  مش قادر أفتح الصفحة (المتصفح مبيسمحش)"); continue; }
+        if(!page){ log("  cannot open the page (the browser blocks it)"); continue; }
         const got = page.kind === "md" ? markdownRows(page.text, url) : extract(page.text, url);
-        log("  " + got.rows.length + " صف (" + got.how + ")");
+        log("  " + got.rows.length + " rows (" + got.how + ")");
         got.rows.forEach(r=>{ r.source_page = url; });
         rows = rows.concat(got.rows); sources.push(url); how = got.how;
       }
     } else {
       const cat = detect(input);
       if(!cat || !cat.place){
-        toast("على الموبايل: اكتب لينك، أو نوع مكان + مدينة زي «مطاعم في القاهرة»");
+        toast('On the phone: paste a link, or a place + city like "restaurants in Cairo"');
         $("go").disabled = false; return;
       }
-      log("أماكن: " + cat.label + " في " + cat.place);
+      log("Places: " + cat.label + " in " + cat.place);
       const place = await geocode(cat.place);
-      if(!place){ toast("مش لاقي المكان: " + cat.place); $("go").disabled = false; return; }
-      log("لاقيت: " + place.name.slice(0,60));
+      if(!place){ toast("Cannot find the place: " + cat.place); $("go").disabled = false; return; }
+      log("Found: " + place.name.slice(0,60));
       const els = await overpass(place.bbox, cat.filters, 200);
-      log("OpenStreetMap: " + els.length + " عنصر");
+      log("OpenStreetMap: " + els.length + " places");
       const seen = new Set();
       els.forEach(el=>{
         const r = osmRow(el, cat.label);
@@ -487,13 +487,13 @@ async function run(){
     if(fields.length){ const named = fields.filter(f=>cols.includes(f)); if(named.length) cols = named.concat(cols.filter(c=>!named.includes(c))); }
     state.rows = rows; state.columns = cols;
     $("rowCount").textContent = rows.length;
-    $("runMeta").textContent = sources.length + " مصدر · " + how + " · " + Math.round((Date.now()-started)/1000) + " ثانية";
+    $("runMeta").textContent = sources.length + " sources · " + how + " · " + Math.round((Date.now()-started)/1000) + "s";
     renderCols(); renderTable();
     $("result").classList.add("show");
-    if(!rows.length) toast("ملقيتش صفوف — جرّب لينك صفحة فيها لستة");
+    if(!rows.length) toast("No rows, try a link to a page with a list");
   }catch(err){
-    toast("الوقفة: " + String(err.message||err).slice(0,120));
-    log("خطأ: " + err.message);
+    toast("Stopped: " + String(err.message||err).slice(0,120));
+    log("Error: " + err.message);
   }finally{
     $("go").disabled = false;
   }
@@ -514,11 +514,11 @@ function renderTable(){
   const cols = state.columns.filter(c=>!state.hidden.has(c));
   const thead = $("tbl").querySelector("thead"), tbody = $("tbl").querySelector("tbody");
   thead.innerHTML = "<tr>" + cols.map(c=>"<th>"+esc(LABELS[c]||c)+"</th>").join("") + "</tr>";
-  if(!state.rows.length){ tbody.innerHTML = '<tr><td class="empty" colspan="'+Math.max(1,cols.length)+'">مفيش داتا</td></tr>'; return; }
+  if(!state.rows.length){ tbody.innerHTML = '<tr><td class="empty" colspan="'+Math.max(1,cols.length)+'">No data</td></tr>'; return; }
   tbody.innerHTML = state.rows.map((row,i)=>{
     return "<tr>" + cols.map(c=>{
       const v = row[c]==null? "" : String(row[c]);
-      if(c==="image" && /^https?:/.test(v)) return '<td><a href="'+esc(v)+'" target="_blank" rel="noopener">صورة</a></td>';
+      if(c==="image" && /^https?:/.test(v)) return '<td><a href="'+esc(v)+'" target="_blank" rel="noopener">image</a></td>';
       if(/^https?:/.test(v)) return '<td dir="ltr" contenteditable="true" data-r="'+i+'" data-c="'+esc(c)+'"><a href="'+esc(v)+'" target="_blank" rel="noopener">'+esc(short(v))+'</a></td>';
       const dir = LTR.has(c) ? ' dir="ltr"' : "";
       return "<td"+dir+' contenteditable="true" data-r="'+i+'" data-c="'+esc(c)+'">'+esc(v)+"</td>";
@@ -534,7 +534,7 @@ $("tbl").querySelector("tbody").addEventListener("input",(e)=>{
 
 function download(){
   const cols = state.columns.filter(c=>!state.hidden.has(c));
-  if(!state.rows.length){ toast("مفيش صفوف"); return; }
+  if(!state.rows.length){ toast("No rows"); return; }
   const head = cols.map(c=>LABELS[c]||c);
   const aoa = [head].concat(state.rows.map(r=>cols.map(c=>r[c]==null?"":r[c])));
   if(window.XLSX){
@@ -550,7 +550,7 @@ function download(){
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a"); a.href = url; a.download = "qataf.csv";
     document.body.appendChild(a); a.click(); a.remove(); setTimeout(()=>URL.revokeObjectURL(url),4000);
-    toast("الـExcel مش متاح دلوقتي، نزّلتك CSV يفتح في Excel");
+    toast("Excel is not available right now, so I downloaded a CSV that opens in Excel");
   }
 }
 

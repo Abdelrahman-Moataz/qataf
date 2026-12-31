@@ -19,12 +19,12 @@ FIELD_ORDER = [
 ]
 
 LABELS = {
-    "name": "الاسم", "name_en": "الاسم بالإنجليزي", "category": "التصنيف",
-    "area": "المنطقة", "address": "العنوان",
-    "phone": "تليفون", "rating": "التقييم", "reviews": "عدد التقييمات",
-    "price": "السعر", "hours": "المواعيد", "description": "الوصف",
-    "link": "اللينك", "image": "الصورة", "source_page": "الصفحة المصدر",
-    "website": "الموقع", "lat": "خط العرض", "lon": "خط الطول",
+    "name": "Name", "name_en": "Name (English)", "category": "Category",
+    "area": "Area", "address": "Address",
+    "phone": "Phone", "rating": "Rating", "reviews": "Reviews",
+    "price": "Price", "hours": "Hours", "description": "Description",
+    "link": "Link", "image": "Image", "source_page": "Source page",
+    "website": "Website", "lat": "Latitude", "lon": "Longitude",
 }
 
 

@@ -1,9 +1,9 @@
 <!DOCTYPE html>
-<html lang="ar" dir="rtl">
+<html lang="en" dir="ltr">
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>Qataf — لينك أو جملة، وتطلع Excel</title>
+<title>Qataf — a link or a phrase in, Excel out</title>
 <style>
   :root{
     --bg:#080b12; --card:#0f1520; --card2:#131b28; --line:#1f2937; --line2:#2a3648;
@@ -100,13 +100,13 @@
 <div class="wrap">
   <header>
     <div class="brand">
-      <div class="mark">ق</div>
+      <div class="mark">Q</div>
       <div>
-        <h1>Qataf <span style="color:var(--muted);font-weight:400;font-size:15px">— قطْف</span></h1>
-        <div class="sub">لينك أو جملة تدخلها… ترجعلك جدول وتنزّله Excel</div>
+        <h1>Qataf</h1>
+        <div class="sub">A link or a phrase in, a table out, ready to download as Excel</div>
       </div>
     </div>
-    <div class="pill" id="llmPill"><span class="dot" id="llmDot"></span><span id="llmText">بيفحص الإعدادات…</span></div>
+    <div class="pill" id="llmPill"><span class="dot" id="llmDot"></span><span id="llmText">Checking settings…</span></div>
   </header>
 
   <section class="card">
@@ -116,31 +116,31 @@
           <path d="M10 13a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-1 1"/><path d="M14 11a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l1-1"/>
         </svg>
         <input id="q" type="text" autocomplete="off"
-               placeholder="https://example.com/list  أو  «مطاعم في القاهرة»" />
+               placeholder="https://example.com/list  or  restaurants in Cairo" />
       </div>
-      <button class="primary" id="go">اجمع الداتا</button>
+      <button class="primary" id="go">Collect data</button>
     </div>
 
     <div class="chips" id="chips">
-      <button class="chip">مطاعم في القاهرة</button>
-      <button class="chip">فنادق في دبي</button>
-      <button class="chip">عقارات للبيع في المعادي</button>
-      <button class="chip">وظائف تصميم عن بعد</button>
-      <button class="chip">أفضل لابتوبات 2026</button>
+      <button class="chip">restaurants in Cairo</button>
+      <button class="chip">hotels in Dubai</button>
+      <button class="chip">cafes in Maadi</button>
+      <button class="chip">pharmacies in Giza</button>
+      <button class="chip">https://books.toscrape.com/</button>
       <button class="chip">https://books.toscrape.com/</button>
     </div>
 
     <div class="opts">
-      <label>الأعمدة اللي عايزها <input id="fields" type="text" placeholder="الاسم, العنوان, التليفون" /></label>
-      <label>صفحات <input id="pages" type="number" min="1" max="10" value="4" /></label>
-      <label>الموديل
+      <label>Columns you want <input id="fields" type="text" placeholder="name, address, phone" /></label>
+      <label>Pages <input id="pages" type="number" min="1" max="10" value="4" /></label>
+      <label>Model
         <select id="llm">
-          <option value="1">شغّل (أفهم أحسن)</option>
-          <option value="0">اقفل (أسرع)</option>
+          <option value="1">On (understands better)</option>
+          <option value="0">Off (faster)</option>
         </select>
       </label>
     </div>
-    <div class="hint">الأعمدة اختيارية: لو سبتها فاضية، الأداة تختار اللي لقيته. لو كتبتها، بتترتب زي ما طلبت.</div>
+    <div class="hint">Columns are optional: leave them empty and the tool picks what it found. Name them and they come in that order.</div>
 
     <div class="status" id="status">
       <div class="bar"><i></i></div>
@@ -151,27 +151,27 @@
   <section class="result" id="result">
     <div class="resulthead">
       <div>
-        <div class="count">وصلت <b id="rowCount">0</b> صف</div>
+        <div class="count">Got <b id="rowCount">0</b> rows</div>
         <div class="meta" id="runMeta"></div>
       </div>
       <div class="row">
-        <button class="ghost" id="again">جرّب تاني</button>
-        <button class="primary" id="dl">تنزيل Excel</button>
+        <button class="ghost" id="again">Run again</button>
+        <button class="primary" id="dl">Download Excel</button>
       </div>
     </div>
     <div class="cols" id="colChips"></div>
     <div class="tablewrap"><table id="tbl"><thead></thead><tbody></tbody></table></div>
-    <div class="hint">الخلايا قابلة للتعديل: دوس على أي خلية واكتب. التنزيل بياخد آخر نسخة عدّلتها.</div>
+    <div class="hint">Cells are editable: click any cell and type. The download takes your last edit.</div>
   </section>
 
   <div class="hint" style="margin-top:18px;text-align:center">
-    أسئلة الأماكن (مطاعم، كافيهات، صيدليات…) بتيجي من
+    Place questions (restaurants, cafes, pharmacies…) come from
     <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener" style="color:#7cc4ff">OpenStreetMap</a>
-    © contributors (ODbL) — ببلاش ومن غير مفتاح.
+    © contributors (ODbL), free and no key needed.
   </div>
 
   <section class="history" id="historyWrap" style="display:none">
-    <h2>آخر الشغلانات</h2>
+    <h2>Recent runs</h2>
     <div id="history"></div>
   </section>
 </div>
@@ -180,10 +180,10 @@
 
 <script>
 const LABELS = {
-  name:"الاسم", name_en:"الاسم بالإنجليزي", category:"التصنيف", area:"المنطقة",
-  address:"العنوان", phone:"تليفون", rating:"التقييم", reviews:"عدد التقييمات",
-  price:"السعر", hours:"المواعيد", description:"الوصف", website:"الموقع",
-  link:"اللينك", image:"الصورة", source_page:"الصفحة", lat:"خط العرض", lon:"خط الطول"
+  name:"Name", name_en:"Name (English)", category:"Category", area:"Area",
+  address:"Address", phone:"Phone", rating:"Rating", reviews:"Reviews",
+  price:"Price", hours:"Hours", description:"Description", website:"Website",
+  link:"Link", image:"Image", source_page:"Source page", lat:"Latitude", lon:"Longitude"
 };
 const LTR_COLS = new Set(["link","website","image","source_page","lat","lon","phone","price"]);
 const $ = (id) => document.getElementById(id);
@@ -199,8 +199,8 @@ async function health(){
     const r = await fetch("/api/health"); const d = await r.json();
     state.mode = d.mode || "job";
     $("llmDot").classList.toggle("on", !!d.llm);
-    $("llmText").textContent = d.llm ? "الموديل شغّال ("+d.model+")" : "الموديل مقفول — محتاج مفتاح Gemini";
-  }catch(e){ $("llmText").textContent = "مش قادر أوصل للسيرفر"; }
+    $("llmText").textContent = d.llm ? "Model on ("+d.model+")" : "Model off, needs a Gemini key";
+  }catch(e){ $("llmText").textContent = "Can't reach the server"; }
 }
 
 $("chips").addEventListener("click", (e)=>{
@@ -216,12 +216,12 @@ $("again").addEventListener("click", ()=>{ $("result").classList.remove("show");
 
 async function start(){
   const input = $("q").value.trim();
-  if(!input){ toast("اكتب لينك أو جملة الأول"); return; }
+  if(!input){ toast("Type a link or a phrase first"); return; }
   state.query = input;
   state.hidden = new Set();
   $("result").classList.remove("show");
   $("status").classList.add("show");
-  $("log").textContent = "ببدأ…";
+  $("log").textContent = "Starting…";
   $("go").disabled = true;
   const fields = $("fields").value.split(/[,،]/).map(s=>s.trim()).filter(Boolean);
   if(state.mode === "sync"){ return runSync(input, fields); }
@@ -237,14 +237,14 @@ async function start(){
     poll();
   }catch(err){
     $("go").disabled = false;
-    toast("مش قادر أبدأ: " + err.message.slice(0,120));
+    toast("Can't start: " + err.message.slice(0,120));
   }
 }
 
 async function runSync(input, fields){
   const started = Date.now();
   const tick = setInterval(()=>{
-    $("log").textContent = "بجمع الداتا… " + Math.round((Date.now()-started)/1000) + " ثانية";
+    $("log").textContent = "Collecting… " + Math.round((Date.now()-started)/1000) + "s";
   }, 1000);
   try{
     const r = await fetch("/api/run-sync", {
@@ -255,12 +255,12 @@ async function runSync(input, fields){
     const d = await r.json();
     clearInterval(tick);
     $("go").disabled = false;
-    $("log").textContent = (d.log||[]).join("\n") || "خلصت";
+    $("log").textContent = (d.log||[]).join("\n") || "Done";
     if(d.status === "done"){ finish(d); }
-    else { toast("الوقفة: " + (d.error||"خطأ").slice(0,140)); }
+    else { toast("Stopped: " + (d.error||"error").slice(0,140)); }
   }catch(err){
     clearInterval(tick); $("go").disabled = false;
-    toast("مش قادر أبدأ: " + err.message.slice(0,120));
+    toast("Can't start: " + err.message.slice(0,120));
   }
 }
 
@@ -278,7 +278,7 @@ function poll(){
       if(d.status === "done"){ clearInterval(state.timer); finish(d); }
       if(d.status === "error"){
         clearInterval(state.timer); $("go").disabled = false;
-        toast("الوقفة: " + (d.error||"خطأ").slice(0,140));
+        toast("Stopped: " + (d.error||"error").slice(0,140));
       }
     }catch(e){ /* keep polling */ }
   }, 1200);
@@ -290,12 +290,12 @@ function finish(d){
   state.columns = d.columns || [];
   $("rowCount").textContent = state.rows.length;
   const strat = Object.entries(d.strategies||{}).map(([k,v])=>k+"×"+v).join(" · ");
-  $("runMeta").textContent = (d.sources?.length||0)+" صفحة · "+strat+" · "+(d.seconds||0)+" ثانية";
+  $("runMeta").textContent = (d.sources?.length||0)+" pages · "+strat+" · "+(d.seconds||0)+"s";
   renderCols();
   renderTable();
   $("result").classList.add("show");
   loadHistory();
-  if(!state.rows.length) toast("ملقيتش صفوف في الصفحة دي — جرّب لينك listing أو جملة أوسع");
+  if(!state.rows.length) toast("No rows on this page, try a listing link or a broader phrase");
 }
 
 function renderCols(){
@@ -316,7 +316,7 @@ function renderTable(){
   const tbody = $("tbl").querySelector("tbody");
   thead.innerHTML = "<tr>" + cols.map(c=>"<th>"+(LABELS[c]||c)+"</th>").join("") + "</tr>";
   if(!state.rows.length){
-    tbody.innerHTML = '<tr><td class="empty" colspan="'+Math.max(1,cols.length)+'">مفيش داتا</td></tr>';
+    tbody.innerHTML = '<tr><td class="empty" colspan="'+Math.max(1,cols.length)+'">No data</td></tr>';
     return;
   }
   tbody.innerHTML = state.rows.map((row, i)=>{
@@ -356,7 +356,7 @@ $("dl").addEventListener("click", async ()=>{
     const a = document.createElement("a");
     a.href = url; a.download = "qataf.xlsx"; document.body.appendChild(a); a.click(); a.remove();
     setTimeout(()=>URL.revokeObjectURL(url), 4000);
-  }catch(err){ toast("التنزيل فشل: " + err.message.slice(0,120)); }
+  }catch(err){ toast("Download failed: " + err.message.slice(0,120)); }
 });
 
 async function loadHistory(){
@@ -366,7 +366,7 @@ async function loadHistory(){
     if(!runs.length) return;
     $("historyWrap").style.display = "block";
     $("history").innerHTML = runs.map(x=>
-      '<div class="hitem"><span class="q">'+esc(x.query)+'</span><span class="when">'+esc(x.created_at)+' · '+x.rows+' صف</span></div>'
+      '<div class="hitem"><span class="q">'+esc(x.query)+'</span><span class="when">'+esc(x.created_at)+' · '+x.rows+' rows</span></div>'
     ).join("");
   }catch(e){}
 }
