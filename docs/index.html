@@ -1,0 +1,511 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Qataf — لينك أو جملة، وتطلع Excel</title>
+<script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
+<style>
+  :root{
+    --bg:#080b12; --card:#0f1520; --card2:#131b28; --line:#1f2937; --line2:#2a3648;
+    --text:#e8eef7; --muted:#8b9bb4; --accent:#34d399; --accent2:#0ea5e9;
+    --radius:14px; --mono:ui-monospace,SFMono-Regular,Menlo,monospace;
+  }
+  *{box-sizing:border-box}
+  body{
+    margin:0; background:
+      radial-gradient(900px 500px at 85% -10%, rgba(52,211,153,.13), transparent 60%),
+      radial-gradient(700px 400px at 10% 0%, rgba(14,165,233,.10), transparent 55%),
+      var(--bg);
+    color:var(--text); font-family:"Segoe UI",system-ui,-apple-system,"Noto Sans Arabic",sans-serif;
+    min-height:100vh; padding:22px 14px 50px;
+  }
+  .wrap{max-width:1340px;margin:0 auto}
+  header{display:flex;align-items:flex-end;justify-content:space-between;gap:14px;flex-wrap:wrap;margin-bottom:18px}
+  .brand{display:flex;align-items:center;gap:11px}
+  .mark{width:40px;height:40px;border-radius:12px;background:linear-gradient(140deg,var(--accent),var(--accent2));
+        display:grid;place-items:center;font-weight:800;color:#04110c;font-size:17px}
+  h1{font-size:20px;margin:0}
+  .sub{color:var(--muted);font-size:12.5px;margin-top:3px}
+  .pill{border:1px solid var(--line2);background:var(--card);color:var(--muted);
+        border-radius:999px;padding:6px 12px;font-size:12px}
+  .card{background:linear-gradient(180deg,var(--card),var(--card2));border:1px solid var(--line);
+        border-radius:var(--radius);padding:16px}
+  .row{display:flex;gap:9px;flex-wrap:wrap}
+  .inputwrap{flex:1 1 380px;display:flex;align-items:center;gap:9px;background:#0a1017;
+             border:1px solid var(--line2);border-radius:12px;padding:0 13px;transition:border-color .15s}
+  .inputwrap:focus-within{border-color:var(--accent)}
+  input[type=text],input[type=number]{background:transparent;border:0;outline:0;color:var(--text);
+        font-size:15px;padding:14px 0;width:100%;font-family:inherit}
+  input::placeholder{color:#5c6b83}
+  button{font-family:inherit;cursor:pointer;border-radius:11px;border:1px solid var(--line2);
+         background:#16202e;color:var(--text);padding:12px 17px;font-size:14px}
+  button.primary{background:linear-gradient(140deg,var(--accent),#22c1a0);color:#04110c;font-weight:700;border:0}
+  button.primary:disabled{opacity:.55}
+  button.ghost{background:transparent}
+  .chips{display:flex;gap:8px;flex-wrap:wrap;margin-top:13px}
+  .chip{border:1px dashed var(--line2);background:transparent;color:var(--muted);
+        border-radius:999px;padding:7px 12px;font-size:12.5px}
+  .chip:active{border-color:var(--accent);color:var(--text)}
+  .opts{display:flex;gap:16px;flex-wrap:wrap;margin-top:14px;align-items:center;color:var(--muted);font-size:13px}
+  .opts input[type=text]{border-bottom:1px solid var(--line2);padding:4px 0;width:190px;font-size:13px}
+  .opts input[type=number]{width:50px;border-bottom:1px solid var(--line2);padding:4px 0;font-size:13px;text-align:center}
+  .log{font-family:var(--mono);font-size:12px;color:#9fb0c8;background:#080d14;border:1px solid var(--line);
+       border-radius:10px;padding:11px;max-height:170px;overflow:auto;white-space:pre-wrap;line-height:1.7;
+       direction:ltr;text-align:left;margin-top:14px;display:none}
+  .log.show{display:block}
+  .result{margin-top:18px;display:none}
+  .result.show{display:block}
+  .resulthead{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:10px}
+  .count{font-size:15px}
+  .count b{color:var(--accent)}
+  .meta{color:var(--muted);font-size:12px;margin-top:4px}
+  .cols{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:9px}
+  .colchip{font-size:11.5px;border:1px solid var(--line2);border-radius:999px;padding:4px 10px;
+           color:var(--muted);background:#0c131c;cursor:pointer}
+  .colchip.off{opacity:.35;text-decoration:line-through}
+  .tablewrap{overflow:auto;max-height:60vh;border:1px solid var(--line);border-radius:12px;background:#0a1017}
+  table{border-collapse:separate;border-spacing:0;width:100%;font-size:13px}
+  thead th{position:sticky;top:0;background:#101a26;color:#a9bad2;font-weight:600;text-align:start;
+           padding:10px 11px;border-bottom:1px solid var(--line2);white-space:nowrap;font-size:12px}
+  tbody td{padding:8px 11px;border-bottom:1px solid #141d29;vertical-align:top;max-width:300px}
+  td[contenteditable]:focus{outline:2px solid var(--accent);outline-offset:-2px}
+  td a{color:#7cc4ff;text-decoration:none}
+  .empty{color:var(--muted);text-align:center;padding:24px;font-size:13px}
+  .hint{color:#5c6b83;font-size:11.5px;margin-top:9px;line-height:1.7}
+  .toast{position:fixed;bottom:18px;inset-inline-start:50%;transform:translateX(-50%) translateY(20px);
+         background:#2a1215;border:1px solid #7f1d1d;color:#fecaca;padding:11px 16px;border-radius:11px;
+         font-size:13px;opacity:0;transition:.25s;pointer-events:none;max-width:88vw}
+  .toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+  @media (max-width:640px){
+    body{padding:16px 10px 40px}
+    h1{font-size:18px}
+    .opts{gap:10px;font-size:12.5px}
+    .opts input[type=text]{width:130px}
+    .tablewrap{max-height:52vh}
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="brand">
+      <div class="mark">ق</div>
+      <div>
+        <h1>Qataf <span style="color:var(--muted);font-weight:400;font-size:14px">— قطْف</span></h1>
+        <div class="sub">لينك أو جملة… ترجعلك جدول وتنزّله Excel</div>
+      </div>
+    </div>
+    <div class="pill" id="pill">نسخة الموبايل — شغّالة من المتصفح</div>
+  </header>
+
+  <section class="card">
+    <div class="row">
+      <div class="inputwrap">
+        <input id="q" type="text" autocomplete="off" placeholder="https://example.com/list  أو  «مطاعم في القاهرة»" />
+      </div>
+      <button class="primary" id="go">اجمع الداتا</button>
+    </div>
+
+    <div class="chips" id="chips">
+      <button class="chip">مطاعم في القاهرة</button>
+      <button class="chip">كافيهات في المعادي</button>
+      <button class="chip">صيدليات في الجيزة</button>
+      <button class="chip">فنادق في دبي</button>
+      <button class="chip">https://books.toscrape.com/</button>
+    </div>
+
+    <div class="opts">
+      <label>الأعمدة <input id="fields" type="text" placeholder="الاسم, العنوان, التليفون" /></label>
+      <label>صفحات <input id="pages" type="number" min="1" max="6" value="2" /></label>
+    </div>
+    <div class="hint">
+      أسئلة الأماكن (مطاعم، كافيهات، صيدليات…) بتيجي من
+      <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener" style="color:#7cc4ff">OpenStreetMap</a>
+      © contributors (ODbL) — ببلاش ومن غير مفتاح. أي لينك بيفتحه المتصفح ويقراه.
+    </div>
+
+    <div class="log" id="log"></div>
+  </section>
+
+  <section class="result" id="result">
+    <div class="resulthead">
+      <div>
+        <div class="count">وصلت <b id="rowCount">0</b> صف</div>
+        <div class="meta" id="runMeta"></div>
+      </div>
+      <div class="row">
+        <button class="ghost" id="again">جرّب تاني</button>
+        <button class="primary" id="dl">تنزيل Excel</button>
+      </div>
+    </div>
+    <div class="cols" id="colChips"></div>
+    <div class="tablewrap"><table id="tbl"><thead></thead><tbody></tbody></table></div>
+    <div class="hint">الخلايا قابلة للتعديل: دوس على أي خلية واكتب. التنزيل بياخد آخر نسخة عدّلتها.</div>
+  </section>
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+const LABELS = {
+  name:"الاسم", name_en:"الاسم بالإنجليزي", category:"التصنيف", area:"المنطقة",
+  address:"العنوان", phone:"تليفون", rating:"التقييم", reviews:"عدد التقييمات",
+  price:"السعر", hours:"المواعيد", description:"الوصف", website:"الموقع",
+  link:"اللينك", image:"الصورة", source_page:"الصفحة", lat:"خط العرض", lon:"خط الطول"
+};
+const LTR = new Set(["link","website","image","source_page","lat","lon","phone","price"]);
+const ORDER = ["name","name_en","category","area","address","phone","rating","reviews","price","hours","description","website","link","image","lat","lon","source_page"];
+
+const CATS = [
+  [["مطاعم","مطعم","restaurant"],['["amenity"="restaurant"]','["amenity"="fast_food"]'],"مطاعم"],
+  [["كافيهات","كافيه","قهوة","cafe","coffee"],['["amenity"="cafe"]'],"كافيهات"],
+  [["فنادق","فندق","hotel"],['["tourism"="hotel"]'],"فنادق"],
+  [["صيدليات","صيدلية","pharmacy"],['["amenity"="pharmacy"]'],"صيدليات"],
+  [["جيم","جيمات","gym","fitness"],['["leisure"="fitness_centre"]'],"جيم"],
+  [["سوبر ماركت","سوبرماركت","supermarket"],['["shop"="supermarket"]'],"سوبر ماركت"],
+  [["مخابز","فرن","bakery"],['["shop"="bakery"]'],"مخابز"],
+  [["مستشفيات","مستشفى","hospital"],['["amenity"="hospital"]'],"مستشفيات"],
+  [["عيادات","عيادة","clinic"],['["amenity"="clinic"]','["amenity"="doctors"]'],"عيادات"],
+  [["أسنان","اسنان","dentist"],['["amenity"="dentist"]'],"أسنان"],
+  [["مدارس","مدرسة","school"],['["amenity"="school"]'],"مدارس"],
+  [["جامعات","جامعة","university"],['["amenity"="university"]'],"جامعات"],
+  [["كوركينج","coworking"],['["office"="coworking"]'],"كوركينج"],
+  [["حلاق","barber","hairdresser"],['["shop"="hairdresser"]'],"حلاقين"],
+  [["ملابس","clothes"],['["shop"="clothes"]'],"ملابس"],
+  [["بنوك","بنك","bank"],['["amenity"="bank"]'],"بنوك"],
+  [["بنزين","محطات وقود","fuel"],['["amenity"="fuel"]'],"محطات وقود"],
+  [["متاحف","متحف","museum"],['["tourism"="museum"]'],"متاحف"],
+  [["سينما","cinema"],['["amenity"="cinema"]'],"سينما"],
+  [["مكتبات","مكتبة","bookshop"],['["shop"="books"]'],"مكتبات"],
+  [["مغاسل","مغسلة","laundry"],['["shop"="laundry"]'],"مغاسل"],
+];
+const STOPS = ["أفضل","افضل","أحلى","احلى","أشهر","اشهر","best","top","all","the","of"];
+const PREPS = ["قريب من","جنب","في","فى","near","in","around","at"];
+
+const $ = (id)=>document.getElementById(id);
+const state = { rows:[], columns:[], hidden:new Set(), query:"" };
+
+function toast(m){ const t=$("toast"); t.textContent=m; t.classList.add("show"); setTimeout(()=>t.classList.remove("show"),4200); }
+function log(m){ const l=$("log"); l.classList.add("show"); l.textContent += (l.textContent?"\n":"") + m; l.scrollTop = l.scrollHeight; }
+function esc(s){ return String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;"); }
+function short(u){ try{ return new URL(u).hostname.replace(/^www\./,""); }catch(e){ return String(u).slice(0,30); } }
+
+function isUrl(s){ const t=s.trim(); if(/^https?:\/\//i.test(t)) return true; if(/\s/.test(t)) return false; return /\./.test(t) && t.split(".").pop().length<=8; }
+function normUrl(s){ return /^https?:\/\//i.test(s.trim()) ? s.trim() : "https://"+s.trim(); }
+
+function detect(q){
+  const low=q.toLowerCase();
+  for(const [keys,filters,label] of CATS){
+    const hit = keys.find(k=>low.includes(k));
+    if(!hit) continue;
+    let rest = low.split(hit).join(" ");
+    STOPS.forEach(s=>{ rest = rest.replace(new RegExp("(^|\\s)"+s+"(\\s|$)","g")," "); });
+    PREPS.forEach(p=>{ rest = rest.replace(new RegExp("(^|\\s)"+p+"(\\s|$)","g"),"|"); });
+    let place = rest.includes("|") ? rest.split("|").pop() : rest;
+    place = place.replace(/[^\w\s\u0600-\u06FF-]/g," ").replace(/\s+/g," ").trim();
+    if(place){ const i=q.toLowerCase().indexOf(place.split(" ")[0]); if(i>=0) place=q.slice(i,i+place.length).trim(); }
+    return {filters,label,place};
+  }
+  return null;
+}
+
+async function geocode(place){
+  const r = await fetch("https://nominatim.openstreetmap.org/search?format=json&limit=1&q="+encodeURIComponent(place));
+  if(!r.ok) throw new Error("geocode "+r.status);
+  const d = await r.json();
+  if(!d.length) return null;
+  const b = d[0].boundingbox.map(Number);
+  return {name:d[0].display_name, bbox:[b[0],b[2],b[1],b[3]]};
+}
+
+async function overpass(bbox, filters, limit){
+  const box = bbox.join(",");
+  const body = filters.map(f=>`  node${f}(${box});\n  way${f}(${box});`).join("\n");
+  const q = `[out:json][timeout:30];\n(\n${body}\n);\nout center ${limit};`;
+  const r = await fetch("https://overpass-api.de/api/interpreter",{method:"POST",body:new URLSearchParams({data:q})});
+  if(!r.ok) throw new Error("overpass "+r.status);
+  return (await r.json()).elements || [];
+}
+
+function osmRow(el, label){
+  const t = el.tags||{};
+  const addr = [ [t["addr:street"],t["addr:housenumber"]].filter(Boolean).join(" "),
+                 t["addr:district"]||t["addr:suburb"], t["addr:city"] ].filter(Boolean).join("، ");
+  const row = {
+    name: t["name:ar"] || t["name:en"] || t["name"] || "",
+    category: (t.cuisine||"").replace(/;/g,"، ") || label,
+    address: addr,
+    phone: t.phone || t["contact:phone"] || "",
+    hours: t.opening_hours || "",
+    website: t.website || t["contact:website"] || "",
+    lat: el.lat || (el.center&&el.center.lat) || "",
+    lon: el.lon || (el.center&&el.center.lon) || "",
+    link: "https://www.openstreetmap.org/"+el.type+"/"+el.id
+  };
+  if(t.name && t.name !== row.name) row.name_en = t["name:en"] || t.name;
+  Object.keys(row).forEach(k=>{ if(row[k]===""||row[k]==null) delete row[k]; });
+  return row;
+}
+
+const PROXIES = [
+  (u)=>u,
+  (u)=>"https://api.allorigins.win/raw?url="+encodeURIComponent(u),
+  (u)=>"https://corsproxy.io/?url="+encodeURIComponent(u),
+];
+
+async function fetchPage(url){
+  for(const make of PROXIES){
+    try{
+      const r = await fetch(make(url), {redirect:"follow"});
+      if(r.ok){ const txt = await r.text(); if(txt && txt.length>500) return txt; }
+    }catch(e){ /* next proxy */ }
+  }
+  return "";
+}
+
+function jsonLdRows(doc, base){
+  const out = [];
+  const walk = (node)=>{
+    if(Array.isArray(node)){ node.forEach(walk); return; }
+    if(!node || typeof node!=="object") return;
+    if(node["@graph"]) walk(node["@graph"]);
+    const types = [].concat(node["@type"]||[]).map(t=>String(t).toLowerCase());
+    const wanted = ["restaurant","localbusiness","product","itemlist","hotel","store","organization","jobposting","event","service"];
+    if(types.some(t=>wanted.includes(t))){
+      if(types[0]==="itemlist"){ (node.itemListElement||[]).forEach(el=>{ if(el&&el.item) out.push(el.item); }); }
+      else out.push(node);
+    }
+    (node.itemListElement||[]).forEach(el=>{ if(el&&el.item) walk(el.item); });
+  };
+  doc.querySelectorAll('script[type*="ld+json"]').forEach(s=>{ try{ walk(JSON.parse(s.textContent)); }catch(e){} });
+  return out.map(o=>{
+    const row = {};
+    if(o.name) row.name = String(o.name);
+    const cuisine = o.servesCuisine || o.category;
+    if(cuisine) row.category = Array.isArray(cuisine)? cuisine.join("، ") : String(cuisine);
+    const a = o.address;
+    if(a && typeof a === "object") row.address = [a.streetAddress,a.addressLocality,a.addressRegion].filter(Boolean).join("، ");
+    else if(typeof a === "string") row.address = a;
+    if(o.telephone) row.phone = String(o.telephone);
+    const agg = o.aggregateRating||{};
+    if(agg.ratingValue) row.rating = String(agg.ratingValue);
+    if(agg.reviewCount||agg.ratingCount) row.reviews = String(agg.reviewCount||agg.ratingCount);
+    let offers = o.offers; if(Array.isArray(offers)) offers = offers[0];
+    if(offers && (offers.price||offers.lowPrice)) row.price = String(offers.price||offers.lowPrice)+(offers.priceCurrency?" "+offers.priceCurrency:"");
+    if(typeof o.openingHours === "string") row.hours = o.openingHours;
+    if(o.url) { try{ row.link = new URL(o.url, base).href; }catch(e){} }
+    let img = o.image; if(Array.isArray(img)) img = img[0]; if(img && typeof img === "object") img = img.url;
+    if(img) { try{ row.image = new URL(img, base).href; }catch(e){} }
+    if(o.description) row.description = String(o.description).replace(/\s+/g," ").slice(0,300);
+    return row;
+  }).filter(r=>r.name);
+}
+
+function tableRows(doc){
+  let best = [];
+  doc.querySelectorAll("table").forEach(t=>{
+    const trs = [...t.querySelectorAll("tr")];
+    if(trs.length < 4) return;
+    const head = [...trs[0].children].map(c=>c.textContent.trim());
+    if(head.length < 2) return;
+    const rows = [];
+    trs.slice(1).forEach(tr=>{
+      const cells = [...tr.children];
+      if(cells.length < 2) return;
+      const rec = {};
+      cells.slice(0,head.length).forEach((c,i)=>{ rec[head[i]||("col"+(i+1))] = c.textContent.trim(); });
+      if(Object.values(rec).some(Boolean)) rows.push(rec);
+    });
+    if(rows.length > best.length) best = rows;
+  });
+  return best;
+}
+
+function cardRows(doc, base){
+  const groups = new Map();
+  doc.querySelectorAll("li,article,div,section").forEach(el=>{
+    const cls = (el.className && typeof el.className === "string") ? el.className.split(/\s+/).slice(0,2).sort().join(".") : "";
+    if(!cls && el.tagName === "DIV") return;
+    const key = el.tagName + "|" + cls;
+    if(!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(el);
+  });
+  let best = [];
+  for(const [key, els] of groups){
+    if(els.length < 4) continue;
+    const lens = els.map(e=>e.textContent.trim().length);
+    const avg = lens.reduce((a,b)=>a+b,0)/lens.length;
+    if(avg < 25 || avg > 900) continue;
+    const rows = [];
+    const seen = new Set();
+    els.slice(0,120).forEach(el=>{
+      const h = el.querySelector("h1,h2,h3,h4,h5");
+      let name = h ? h.textContent.trim() : "";
+      const a = el.querySelector("a[href]");
+      if((!name || /(\.\.\.|…)$/.test(name)) && a){
+        const t = a.getAttribute("title") || a.textContent.trim();
+        if(t.length > name.length) name = t;
+      }
+      if(!name || name.length < 3 || seen.has(name.toLowerCase())) return;
+      seen.add(name.toLowerCase());
+      const row = {name};
+      if(a){ try{ row.link = new URL(a.getAttribute("href"), base).href; }catch(e){} }
+      const text = el.textContent;
+      const price = text.match(/(?:EGP|E£|USD|SAR|AED|\$|€|£|ج\.م|جنيه|ريال)\s?[\d][\d,.]*/i);
+      if(price) row.price = price[0].trim();
+      const rating = text.match(/(\d(?:[.,]\d)?)\s*(?:\/|out of|من)\s*5/i);
+      if(rating) row.rating = rating[1].replace(",",".");
+      const img = el.querySelector("img");
+      if(img){ const src = img.getAttribute("src")||img.getAttribute("data-src"); if(src){ try{ row.image = new URL(src, base).href; }catch(e){} } }
+      rows.push(row);
+    });
+    if(rows.length > best.length) best = rows;
+  }
+  return best;
+}
+
+function extract(html, url){
+  const doc = new DOMParser().parseFromString(html, "text/html");
+  const ld = jsonLdRows(doc, url);
+  if(ld.length >= 2) return {rows: ld, how: "json-ld"};
+  const cards = cardRows(doc, url);
+  if(cards.length >= 3) return {rows: cards, how: "cards"};
+  const tables = tableRows(doc);
+  if(tables.length >= 3) return {rows: tables, how: "table"};
+  if(ld.length) return {rows: ld, how: "json-ld"};
+  return {rows: [], how: "none"};
+}
+
+function orderCols(rows){
+  const present = [];
+  rows.forEach(r=>Object.keys(r).forEach(k=>{ if(!present.includes(k)) present.push(k); }));
+  const ordered = ORDER.filter(k=>present.includes(k));
+  return ordered.concat(present.filter(k=>!ordered.includes(k)));
+}
+
+async function run(){
+  const input = $("q").value.trim();
+  if(!input){ toast("اكتب لينك أو جملة الأول"); return; }
+  state.query = input; state.hidden = new Set(); state.rows = [];
+  $("log").textContent = ""; $("result").classList.remove("show");
+  $("go").disabled = true;
+  const started = Date.now();
+  const fields = $("fields").value.split(/[,،]/).map(s=>s.trim()).filter(Boolean);
+  const maxPages = Math.max(1, Math.min(6, parseInt($("pages").value||"2",10)));
+  try{
+    const lines = input.split("\n").map(s=>s.trim()).filter(Boolean);
+    let rows = [], sources = [], how = "";
+    if(lines.every(isUrl)){
+      for(const u of lines.slice(0,maxPages)){
+        const url = normUrl(u);
+        log("→ " + url);
+        const html = await fetchPage(url);
+        if(!html){ log("  مش قادر أفتح الصفحة (المتصفح مبيسمحش)"); continue; }
+        const got = extract(html, url);
+        log("  " + got.rows.length + " صف (" + got.how + ")");
+        got.rows.forEach(r=>{ r.source_page = url; });
+        rows = rows.concat(got.rows); sources.push(url); how = got.how;
+      }
+    } else {
+      const cat = detect(input);
+      if(!cat || !cat.place){
+        toast("على الموبايل: اكتب لينك، أو نوع مكان + مدينة زي «مطاعم في القاهرة»");
+        $("go").disabled = false; return;
+      }
+      log("أماكن: " + cat.label + " في " + cat.place);
+      const place = await geocode(cat.place);
+      if(!place){ toast("مش لاقي المكان: " + cat.place); $("go").disabled = false; return; }
+      log("لاقيت: " + place.name.slice(0,60));
+      const els = await overpass(place.bbox, cat.filters, 200);
+      log("OpenStreetMap: " + els.length + " عنصر");
+      const seen = new Set();
+      els.forEach(el=>{
+        const r = osmRow(el, cat.label);
+        if(!r.name || seen.has(r.name.toLowerCase())) return;
+        seen.add(r.name.toLowerCase());
+        rows.push(r);
+      });
+      sources.push(place.name); how = "osm";
+    }
+    if(rows.length && new Set(sources).size <= 1) rows.forEach(r=>delete r.source_page);
+    let cols = orderCols(rows);
+    if(fields.length){ const named = fields.filter(f=>cols.includes(f)); if(named.length) cols = named.concat(cols.filter(c=>!named.includes(c))); }
+    state.rows = rows; state.columns = cols;
+    $("rowCount").textContent = rows.length;
+    $("runMeta").textContent = sources.length + " مصدر · " + how + " · " + Math.round((Date.now()-started)/1000) + " ثانية";
+    renderCols(); renderTable();
+    $("result").classList.add("show");
+    if(!rows.length) toast("ملقيتش صفوف — جرّب لينك صفحة فيها لستة");
+  }catch(err){
+    toast("الوقفة: " + String(err.message||err).slice(0,120));
+    log("خطأ: " + err.message);
+  }finally{
+    $("go").disabled = false;
+  }
+}
+
+function renderCols(){
+  const box = $("colChips"); box.innerHTML = "";
+  state.columns.forEach(c=>{
+    const b = document.createElement("button");
+    b.className = "colchip" + (state.hidden.has(c)?" off":"");
+    b.textContent = LABELS[c] || c;
+    b.onclick = ()=>{ state.hidden.has(c)? state.hidden.delete(c) : state.hidden.add(c); renderCols(); renderTable(); };
+    box.appendChild(b);
+  });
+}
+
+function renderTable(){
+  const cols = state.columns.filter(c=>!state.hidden.has(c));
+  const thead = $("tbl").querySelector("thead"), tbody = $("tbl").querySelector("tbody");
+  thead.innerHTML = "<tr>" + cols.map(c=>"<th>"+esc(LABELS[c]||c)+"</th>").join("") + "</tr>";
+  if(!state.rows.length){ tbody.innerHTML = '<tr><td class="empty" colspan="'+Math.max(1,cols.length)+'">مفيش داتا</td></tr>'; return; }
+  tbody.innerHTML = state.rows.map((row,i)=>{
+    return "<tr>" + cols.map(c=>{
+      const v = row[c]==null? "" : String(row[c]);
+      if(c==="image" && /^https?:/.test(v)) return '<td><a href="'+esc(v)+'" target="_blank" rel="noopener">صورة</a></td>';
+      if(/^https?:/.test(v)) return '<td dir="ltr" contenteditable="true" data-r="'+i+'" data-c="'+esc(c)+'"><a href="'+esc(v)+'" target="_blank" rel="noopener">'+esc(short(v))+'</a></td>';
+      const dir = LTR.has(c) ? ' dir="ltr"' : "";
+      return "<td"+dir+' contenteditable="true" data-r="'+i+'" data-c="'+esc(c)+'">'+esc(v)+"</td>";
+    }).join("") + "</tr>";
+  }).join("");
+}
+
+$("tbl").querySelector("tbody").addEventListener("input",(e)=>{
+  const td = e.target.closest("td[contenteditable]");
+  if(!td) return;
+  state.rows[parseInt(td.dataset.r,10)][td.dataset.c] = td.textContent.trim();
+});
+
+function download(){
+  const cols = state.columns.filter(c=>!state.hidden.has(c));
+  if(!state.rows.length){ toast("مفيش صفوف"); return; }
+  const head = cols.map(c=>LABELS[c]||c);
+  const aoa = [head].concat(state.rows.map(r=>cols.map(c=>r[c]==null?"":r[c])));
+  if(window.XLSX){
+    const ws = XLSX.utils.aoa_to_sheet(aoa);
+    ws["!cols"] = cols.map(c=>({wch: c==="name"?34: c==="link"||c==="website"||c==="image"?30: c==="address"?30:14}));
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, "Data");
+    wb.Workbook = {Views:[{RTL:true}]};
+    XLSX.writeFile(wb, "qataf.xlsx");
+  } else {
+    const csv = aoa.map(r=>r.map(v=>'"'+String(v).replace(/"/g,'""')+'"').join(",")).join("\n");
+    const blob = new Blob(["\ufeff"+csv], {type:"text/csv;charset=utf-8"});
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a"); a.href = url; a.download = "qataf.csv";
+    document.body.appendChild(a); a.click(); a.remove(); setTimeout(()=>URL.revokeObjectURL(url),4000);
+    toast("الـExcel مش متاح دلوقتي، نزّلتك CSV يفتح في Excel");
+  }
+}
+
+$("go").addEventListener("click", run);
+$("dl").addEventListener("click", download);
+$("again").addEventListener("click", ()=>{ $("result").classList.remove("show"); $("q").focus(); });
+$("q").addEventListener("keydown",(e)=>{ if(e.key==="Enter") run(); });
+$("chips").addEventListener("click",(e)=>{ if(e.target.classList.contains("chip")){ $("q").value = e.target.textContent.trim(); $("q").focus(); } });
+
+if(new URLSearchParams(location.search).get("q")) $("q").value = new URLSearchParams(location.search).get("q");
+</script>
+</body>
+</html>
