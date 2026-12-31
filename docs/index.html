@@ -560,7 +560,9 @@ $("again").addEventListener("click", ()=>{ $("result").classList.remove("show");
 $("q").addEventListener("keydown",(e)=>{ if(e.key==="Enter") run(); });
 $("chips").addEventListener("click",(e)=>{ if(e.target.classList.contains("chip")){ $("q").value = e.target.textContent.trim(); $("q").focus(); } });
 
-if(new URLSearchParams(location.search).get("q")) $("q").value = new URLSearchParams(location.search).get("q");
+const _p = new URLSearchParams(location.search);
+if(_p.get("q")) $("q").value = _p.get("q");
+if(_p.get("run") === "1" && _p.get("q")) setTimeout(run, 400);
 </script>
 </body>
 </html>
