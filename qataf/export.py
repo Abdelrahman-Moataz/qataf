@@ -11,7 +11,7 @@ from openpyxl.utils import get_column_letter
 from .extract import LABELS
 
 WIDTHS = {
-    "gallery": 44, "video": 44, "thumb": 16,
+    "gallery": 46, "video": 46, "thumb": 18,
     "name": 40, "name_en": 30, "description": 50, "address": 38, "area": 18,
     "category": 20, "phone": 18, "rating": 10, "reviews": 12, "price": 12,
     "hours": 26, "website": 30, "lat": 11, "lon": 11,
@@ -73,7 +73,7 @@ def _thumbnails(ws, rows: list[dict], columns: list[str]) -> None:
     head.fill = HEADER_FILL
     head.font = HEADER_FONT
     head.alignment = Alignment(horizontal="center", vertical="center")
-    ws.column_dimensions[get_column_letter(col)].width = 16
+    ws.column_dimensions[get_column_letter(col)].width = 18
     made = 0
     for i, row in enumerate(rows[:60], start=2):
         url = str(row.get("image") or "")
@@ -85,10 +85,10 @@ def _thumbnails(ws, rows: list[dict], columns: list[str]) -> None:
             continue
         try:
             img = XLImage(BytesIO(data))
-            ratio = min(64 / max(1, img.width), 48 / max(1, img.height), 1)
+            ratio = min(56 / max(1, img.width), 40 / max(1, img.height), 1)
             img.width, img.height = int(img.width * ratio), int(img.height * ratio)
             ws.add_image(img, f"{get_column_letter(col)}{i}")
-            ws.row_dimensions[i].height = max(ws.row_dimensions[i].height or 15, 40)
+            ws.row_dimensions[i].height = 46
             made += 1
         except Exception:
             ws.cell(row=i, column=col, value="could not fetch")
