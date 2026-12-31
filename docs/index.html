@@ -277,16 +277,21 @@ function markdownRows(md, base){
     if(!m) continue;
     let body = m[1];
     const row = {};
-    const img = body.match(/!\[[^\]]*\]\(([^)\s]+)[^)]*\)/);
-    if(img){ try{ row.image = new URL(img[1], base).href; }catch(e){} }
+    const img = body.match(/!\[([^\]]*)\]\(([^)\s]+)[^)]*\)/);
+    let alt = "";
+    if(img){
+      alt = (img[1]||"").replace(/^Image\s*\d+\s*:\s*/i,"").trim();
+      try{ row.image = new URL(img[2], base).href; }catch(e){}
+      body = body.replace(img[0], " ");
+    }
     const link = body.match(/\[([^\]]{3,180})\]\(([^)\s]+)[^)]*\)/);
     if(link){
       row.name = link[1].replace(/\s+/g," ").trim();
       try{ row.link = new URL(link[2], base).href; }catch(e){}
     } else {
-      const txt = body.replace(/!\[[^\]]*\]\([^)]*\)/g,"").replace(/\s+/g," ").trim();
-      if(txt.length < 4) continue;
-      row.name = txt.slice(0,120);
+      const txt = body.replace(/\s+/g," ").trim();
+      row.name = (alt || txt).slice(0,120);
+      if(txt.length < 4 && !alt) continue;
     }
     const price = body.match(/(?:EGP|E£|USD|SAR|AED|\$|€|£|ج\.م|جنيه|ريال)\s?[\d][\d,.]*/i);
     if(price) row.price = price[0].trim();
