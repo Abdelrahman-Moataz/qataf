@@ -118,6 +118,7 @@
     <div class="opts">
       <label>Columns <input id="fields" type="text" placeholder="name, address, phone" /></label>
       <label>Pages <input id="pages" type="number" min="1" max="6" value="2" /></label>
+      <label>Thumbnails in Excel <input id="thumbs" type="checkbox" /></label>
     </div>
     <div class="hint">
       Place questions (restaurants, cafes, pharmacies…) come from
@@ -136,6 +137,7 @@
       </div>
       <div class="row">
         <button class="ghost" id="again">Run again</button>
+        <button class="ghost" id="zip">Download images (zip)</button>
         <button class="primary" id="dl">Download Excel</button>
       </div>
     </div>
@@ -182,6 +184,7 @@ const CATS = [
 const STOPS = ["أفضل","افضل","أحلى","احلى","أشهر","اشهر","best","top","all","the","of"];
 const PREPS = ["قريب من","جنب","في","فى","near","in","around","at"];
 
+const API = "https://qataf-lxk6-lookers-ub.vercel.app";
 const $ = (id)=>document.getElementById(id);
 const state = { rows:[], columns:[], hidden:new Set(), query:"" };
 
@@ -532,9 +535,25 @@ $("tbl").querySelector("tbody").addEventListener("input",(e)=>{
   state.rows[parseInt(td.dataset.r,10)][td.dataset.c] = td.textContent.trim();
 });
 
-function download(){
+async function download(){
   const cols = state.columns.filter(c=>!state.hidden.has(c));
   if(!state.rows.length){ toast("No rows"); return; }
+  if($("thumbs").checked){
+    // pictures inside the sheet are built by the full version, not in the browser
+    try{
+      toast("Building the sheet with pictures…");
+      const r = await fetch(API + "/api/export", { method:"POST", headers:{"content-type":"application/json"},
+        body: JSON.stringify({ query: state.query, columns: cols, rows: state.rows, thumbnails: true }) });
+      if(!r.ok) throw new Error(await r.text());
+      const blob = await r.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a"); a.href = url; a.download = "qataf.xlsx";
+      document.body.appendChild(a); a.click(); a.remove(); setTimeout(()=>URL.revokeObjectURL(url), 4000);
+      return;
+    }catch(err){
+      toast("The picture sheet needs the full version, which is offline right now. Downloading a plain sheet instead");
+    }
+  }
   const head = cols.map(c=>LABELS[c]||c);
   const aoa = [head].concat(state.rows.map(r=>cols.map(c=>r[c]==null?"":r[c])));
   if(window.XLSX){
@@ -553,6 +572,26 @@ function download(){
     toast("Excel is not available right now, so I downloaded a CSV that opens in Excel");
   }
 }
+
+$("zip").addEventListener("click", async ()=>{
+  if(!state.rows.length){ toast("No rows"); return; }
+  $("zip").disabled = true;
+  toast("Collecting the images…");
+  try{
+    const r = await fetch(API + "/api/zip", { method:"POST", headers:{"content-type":"application/json"},
+      body: JSON.stringify({ rows: state.rows }) });
+    const d = await r.json();
+    if(!r.ok) throw new Error(d.detail || d.error || "zip failed");
+    const bin = atob(d.zip_b64);
+    const bytes = new Uint8Array(bin.length);
+    for(let i=0;i<bin.length;i++) bytes[i] = bin.charCodeAt(i);
+    const url = URL.createObjectURL(new Blob([bytes], {type:"application/zip"}));
+    const a = document.createElement("a"); a.href = url; a.download = d.filename || "qataf-images.zip";
+    document.body.appendChild(a); a.click(); a.remove(); setTimeout(()=>URL.revokeObjectURL(url), 4000);
+    toast("Got " + d.images + " images" + (d.failed ? ", " + d.failed + " links could not be fetched" : ""));
+  }catch(err){ toast("Images failed: " + String(err.message).slice(0,120)); }
+  finally{ $("zip").disabled = false; }
+});
 
 $("go").addEventListener("click", run);
 $("dl").addEventListener("click", download);

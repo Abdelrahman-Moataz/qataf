@@ -133,6 +133,7 @@
     <div class="opts">
       <label>Columns you want <input id="fields" type="text" placeholder="name, address, phone" /></label>
       <label>Pages <input id="pages" type="number" min="1" max="10" value="4" /></label>
+      <label>Thumbnails in Excel <input id="thumbs" type="checkbox" /></label>
       <label>Model
         <select id="llm">
           <option value="1">On (understands better)</option>
@@ -156,6 +157,7 @@
       </div>
       <div class="row">
         <button class="ghost" id="again">Run again</button>
+        <button class="ghost" id="zip">Download images (zip)</button>
         <button class="primary" id="dl">Download Excel</button>
       </div>
     </div>
@@ -348,7 +350,7 @@ $("dl").addEventListener("click", async ()=>{
   try{
     const r = await fetch("/api/export", {
       method:"POST", headers:{"content-type":"application/json"},
-      body: JSON.stringify({ query: state.query, columns: cols, rows: state.rows })
+      body: JSON.stringify({ query: state.query, columns: cols, rows: state.rows, thumbnails: $("thumbs").checked })
     });
     if(!r.ok) throw new Error(await r.text());
     const blob = await r.blob();
@@ -357,6 +359,26 @@ $("dl").addEventListener("click", async ()=>{
     a.href = url; a.download = "qataf.xlsx"; document.body.appendChild(a); a.click(); a.remove();
     setTimeout(()=>URL.revokeObjectURL(url), 4000);
   }catch(err){ toast("Download failed: " + err.message.slice(0,120)); }
+});
+
+$("zip").addEventListener("click", async ()=>{
+  if(!state.rows.length){ toast("No rows"); return; }
+  $("zip").disabled = true;
+  toast("Collecting the images…");
+  try{
+    const r = await fetch("/api/zip", { method:"POST", headers:{"content-type":"application/json"},
+      body: JSON.stringify({ rows: state.rows }) });
+    const d = await r.json();
+    if(!r.ok) throw new Error(d.detail || d.error || "zip failed");
+    const bin = atob(d.zip_b64);
+    const bytes = new Uint8Array(bin.length);
+    for(let i=0;i<bin.length;i++) bytes[i] = bin.charCodeAt(i);
+    const url = URL.createObjectURL(new Blob([bytes], {type:"application/zip"}));
+    const a = document.createElement("a"); a.href = url; a.download = d.filename || "qataf-images.zip";
+    document.body.appendChild(a); a.click(); a.remove(); setTimeout(()=>URL.revokeObjectURL(url), 4000);
+    toast("Got " + d.images + " images" + (d.failed ? ", " + d.failed + " links could not be fetched" : ""));
+  }catch(err){ toast("Images failed: " + String(err.message).slice(0,120)); }
+  finally{ $("zip").disabled = false; }
 });
 
 async function loadHistory(){

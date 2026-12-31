@@ -9,13 +9,48 @@ import urllib.parse
 
 import httpx
 
-from . import paths, discover, export, fetch, llm, places
+from . import paths, discover, export, fetch, llm, media, places
 from .extract import dedupe, extract, order_columns
 from .fetch import Fetcher
 
 
+async def _enrich_media(rows: list[dict], say, limit: int = 20) -> list[dict]:
+    """Open each row's page once: its pictures and any direct video link."""
+    done = 0
+    async with httpx.AsyncClient(follow_redirects=True, timeout=20,
+                                 headers={"User-Agent": "Qataf/1.0 (+open source scraper)"}) as client:
+        for row in rows:
+            link = str(row.get("link") or "")
+            if not link.startswith("http") or "openstreetmap.org" in link:
+                continue
+            if done >= limit:
+                break
+            done += 1
+            try:
+                resp = await client.get(link)
+                html = resp.text if resp.status_code == 200 else ""
+            except Exception:
+                html = ""
+            if not html:
+                continue
+            imgs = media.gallery(html, link)
+            vids = media.videos(html, link)
+            if imgs:
+                if not row.get("image"):
+                    row["image"] = imgs[0]
+                row["gallery"] = ", ".join(imgs)
+            if vids:
+                row["video"] = ", ".join(vids)
+    media.say_missing(rows)
+    if rows:
+        have = sum(1 for r in rows if r.get("image") != media.NO_IMAGE)
+        say(f"Media: {have} of {len(rows)} rows have an image, the rest say so")
+    return rows
+
+
 async def run(query: str, fields: list[str] | None = None, max_pages: int = 5,
-              use_llm: bool = True, render_js: bool = True, log=None) -> dict:
+              use_llm: bool = True, render_js: bool = True, log=None,
+              thumbnails: bool = False) -> dict:
     def say(msg: str) -> None:
         if log:
             log(msg)
@@ -111,6 +146,8 @@ async def run(query: str, fields: list[str] | None = None, max_pages: int = 5,
             rows.extend(page_rows)
 
         rows = dedupe(rows)
+        if rows and (seeds or strategies.get("web")):
+            rows = await _enrich_media(rows, say)
         if len(set(sources)) <= 1:
             for row in rows:
                 row.pop("source_page", None)
@@ -131,6 +168,7 @@ async def run(query: str, fields: list[str] | None = None, max_pages: int = 5,
             "created_at": dt.datetime.now().strftime("%Y-%m-%d %H:%M"),
             "sources": sources,
             "attribution": attribution,
+            "thumbnails": thumbnails,
         }
         if rows:
             export.build(rows, columns, meta, xlsx)
@@ -148,5 +186,5 @@ async def run(query: str, fields: list[str] | None = None, max_pages: int = 5,
 
 
 def run_sync(query: str, fields=None, max_pages: int = 5, use_llm: bool = True,
-             render_js: bool = True, log=None) -> dict:
-    return asyncio.run(run(query, fields, max_pages, use_llm, render_js, log))
+             render_js: bool = True, log=None, thumbnails: bool = False) -> dict:
+    return asyncio.run(run(query, fields, max_pages, use_llm, render_js, log, thumbnails))

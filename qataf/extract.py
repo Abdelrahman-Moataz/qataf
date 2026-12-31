@@ -15,7 +15,8 @@ PHONE_RE = re.compile(r"(?:\+?\d[\d\s\-()]{7,17}\d)")
 
 FIELD_ORDER = [
     "name", "name_en", "category", "area", "address", "phone", "rating", "reviews",
-    "price", "hours", "description", "website", "link", "image", "lat", "lon",
+    "price", "hours", "description", "website", "link", "image", "gallery", "video",
+    "lat", "lon",
 ]
 
 LABELS = {
@@ -23,7 +24,8 @@ LABELS = {
     "area": "Area", "address": "Address",
     "phone": "Phone", "rating": "Rating", "reviews": "Reviews",
     "price": "Price", "hours": "Hours", "description": "Description",
-    "link": "Link", "image": "Image", "source_page": "Source page",
+    "link": "Link", "image": "Image", "gallery": "Gallery", "video": "Video",
+    "source_page": "Source page",
     "website": "Website", "lat": "Latitude", "lon": "Longitude",
 }
 

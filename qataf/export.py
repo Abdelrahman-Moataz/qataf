@@ -11,11 +11,12 @@ from openpyxl.utils import get_column_letter
 from .extract import LABELS
 
 WIDTHS = {
+    "gallery": 44, "video": 44, "thumb": 16,
     "name": 40, "name_en": 30, "description": 50, "address": 38, "area": 18,
     "category": 20, "phone": 18, "rating": 10, "reviews": 12, "price": 12,
     "hours": 26, "website": 30, "lat": 11, "lon": 11,
 }
-URL_COLS = ("link", "image", "website", "source_page")
+URL_COLS = ("link", "image", "gallery", "video", "website", "source_page")
 URL_WIDTH = 42
 URL_TEXT_MAX = 40
 WRAP_COLS = ("name", "name_en", "description", "address", "hours")
@@ -49,6 +50,49 @@ def _width(col: str, values: list[str], header: str) -> int:
         return WIDTHS[col]
     longest = max([len(header)] + [len(v) for v in values[:200]] or [10])
     return max(10, min(50, longest + 2))
+
+
+def _image_bytes(url: str, timeout: int = 6) -> bytes | None:
+    try:
+        import urllib.request
+        req = urllib.request.Request(url, headers={"User-Agent": "Qataf/1.0"})
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            data = resp.read(4_000_000)
+        return data or None
+    except Exception:
+        return None
+
+
+def _thumbnails(ws, rows: list[dict], columns: list[str]) -> None:
+    """Put the picture itself in the sheet, when he asks for it."""
+    from io import BytesIO
+    from openpyxl.drawing.image import Image as XLImage
+
+    col = len(columns) + 1
+    head = ws.cell(row=1, column=col, value="Thumb")
+    head.fill = HEADER_FILL
+    head.font = HEADER_FONT
+    head.alignment = Alignment(horizontal="center", vertical="center")
+    ws.column_dimensions[get_column_letter(col)].width = 16
+    made = 0
+    for i, row in enumerate(rows[:60], start=2):
+        url = str(row.get("image") or "")
+        if not url.startswith("http"):
+            continue
+        data = _image_bytes(url)
+        if not data:
+            ws.cell(row=i, column=col, value="could not fetch")
+            continue
+        try:
+            img = XLImage(BytesIO(data))
+            ratio = min(64 / max(1, img.width), 48 / max(1, img.height), 1)
+            img.width, img.height = int(img.width * ratio), int(img.height * ratio)
+            ws.add_image(img, f"{get_column_letter(col)}{i}")
+            ws.row_dimensions[i].height = max(ws.row_dimensions[i].height or 15, 40)
+            made += 1
+        except Exception:
+            ws.cell(row=i, column=col, value="could not fetch")
+    ws.freeze_panes = "A2"
 
 
 def build(rows: list[dict], columns: list[str], meta: dict, path: str) -> str:
@@ -96,6 +140,9 @@ def build(rows: list[dict], columns: list[str], meta: dict, path: str) -> str:
     if rows:
         ws.auto_filter.ref = f"A1:{get_column_letter(max(1, len(columns)))}{len(rows) + 1}"
     ws.row_dimensions[1].height = 24
+
+    if meta.get("thumbnails") and rows:
+        _thumbnails(ws, rows, columns)
 
     about = wb.create_sheet("About")
     about["A1"] = "Qataf"
