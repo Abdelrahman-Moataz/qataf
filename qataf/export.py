@@ -11,11 +11,14 @@ from openpyxl.utils import get_column_letter
 from .extract import LABELS
 
 WIDTHS = {
-    "name": 46, "description": 50, "address": 40, "area": 18, "category": 18,
-    "phone": 18, "rating": 10, "reviews": 12, "price": 12, "hours": 26,
-    "link": 46, "image": 34, "source_page": 34,
+    "name": 40, "name_en": 30, "description": 50, "address": 38, "area": 18,
+    "category": 20, "phone": 18, "rating": 10, "reviews": 12, "price": 12,
+    "hours": 26, "website": 30, "lat": 11, "lon": 11,
 }
-WRAP_COLS = ("name", "description", "address", "hours", "link", "image", "source_page")
+URL_COLS = ("link", "image", "website", "source_page")
+URL_WIDTH = 34
+URL_TEXT_MAX = 40
+WRAP_COLS = ("name", "name_en", "description", "address", "hours")
 
 HEADER_FILL = PatternFill("solid", fgColor="0F172A")
 HEADER_FONT = Font(color="FFFFFF", bold=True, size=11)
@@ -28,7 +31,21 @@ def _label(col: str) -> str:
     return LABELS.get(col, col.replace("_", " ").strip().capitalize())
 
 
+def short_url(url: str) -> str:
+    """A readable label for a long URL; the full URL stays as the cell's link."""
+    text = re.sub(r"^https?://(www\.)?", "", str(url)).rstrip("/")
+    if len(text) <= URL_TEXT_MAX:
+        return text
+    head, _, tail = text.partition("/")
+    room = URL_TEXT_MAX - len(head) - len(tail) - 2
+    if room > 6:
+        return f"{head}/{tail[:max(6, room)]}…"
+    return text[: URL_TEXT_MAX - 1] + "…"
+
+
 def _width(col: str, values: list[str], header: str) -> int:
+    if col in URL_COLS:
+        return URL_WIDTH
     if col in WIDTHS:
         return WIDTHS[col]
     longest = max([len(header)] + [len(v) for v in values[:200]] or [10])
@@ -56,11 +73,13 @@ def build(rows: list[dict], columns: list[str], meta: dict, path: str) -> str:
     for r_i, row in enumerate(rows, start=2):
         for c_i, col in enumerate(columns, start=1):
             value = row.get(col, "")
-            cell = ws.cell(row=r_i, column=c_i, value=value)
+            is_url = isinstance(value, str) and value.startswith("http")
+            shown = short_url(value) if (is_url and col in URL_COLS) else value
+            cell = ws.cell(row=r_i, column=c_i, value=shown)
             wrap = col in WRAP_COLS and len(str(value)) > 45
             cell.alignment = Alignment(vertical="top", wrap_text=wrap)
             cell.border = BORDER
-            if isinstance(value, str) and value.startswith("http"):
+            if is_url:
                 cell.hyperlink = value
                 cell.font = Font(color="1D4ED8", underline="single")
 
@@ -91,12 +110,15 @@ def build(rows: list[dict], columns: list[str], meta: dict, path: str) -> str:
         ("اتجمع إمتى", meta.get("created_at", "")),
         ("الصفحات", len(meta.get("sources", []))),
     ]
+    if meta.get("attribution"):
+        lines.append(("المصدر", meta["attribution"]))
     for i, (k, v) in enumerate(lines, start=3):
         about.cell(row=i, column=1, value=k).font = Font(bold=True)
         about.cell(row=i, column=2, value=v)
-    about.cell(row=8, column=1, value="المصادر").font = Font(bold=True)
-    for i, src in enumerate(meta.get("sources", [])[:200], start=9):
-        cell = about.cell(row=i, column=2, value=src)
+    src_row = 9 + (1 if meta.get("attribution") else 0)
+    about.cell(row=src_row, column=1, value="المصادر").font = Font(bold=True)
+    for i, src in enumerate(meta.get("sources", [])[:200], start=src_row + 1):
+        cell = about.cell(row=i, column=2, value=short_url(src) if str(src).startswith("http") else src)
         if str(src).startswith("http"):
             cell.hyperlink = src
             cell.font = Font(color="1D4ED8", underline="single")

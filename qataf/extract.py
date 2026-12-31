@@ -14,15 +14,17 @@ RATING_RE = re.compile(r"(\d(?:[.,]\d)?)\s*(?:/|out of|من)\s*5", re.I)
 PHONE_RE = re.compile(r"(?:\+?\d[\d\s\-()]{7,17}\d)")
 
 FIELD_ORDER = [
-    "name", "category", "area", "address", "phone", "rating", "reviews",
-    "price", "hours", "description", "link", "image",
+    "name", "name_en", "category", "area", "address", "phone", "rating", "reviews",
+    "price", "hours", "description", "website", "link", "image", "lat", "lon",
 ]
 
 LABELS = {
-    "name": "الاسم", "category": "التصنيف", "area": "المنطقة", "address": "العنوان",
+    "name": "الاسم", "name_en": "الاسم بالإنجليزي", "category": "التصنيف",
+    "area": "المنطقة", "address": "العنوان",
     "phone": "تليفون", "rating": "التقييم", "reviews": "عدد التقييمات",
     "price": "السعر", "hours": "المواعيد", "description": "الوصف",
     "link": "اللينك", "image": "الصورة", "source_page": "الصفحة المصدر",
+    "website": "الموقع", "lat": "خط العرض", "lon": "خط الطول",
 }
 
 

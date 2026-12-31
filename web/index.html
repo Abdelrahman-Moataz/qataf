@@ -19,7 +19,7 @@
     color:var(--text); font-family:"Segoe UI",system-ui,-apple-system,"Noto Sans Arabic",sans-serif;
     min-height:100vh; padding:28px 18px 60px;
   }
-  .wrap{max-width:1120px;margin:0 auto}
+  .wrap{max-width:1340px;margin:0 auto}
   header{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;flex-wrap:wrap;margin-bottom:22px}
   .brand{display:flex;align-items:center;gap:12px}
   .mark{width:42px;height:42px;border-radius:12px;background:linear-gradient(140deg,var(--accent),var(--accent2));
@@ -164,6 +164,12 @@
     <div class="hint">الخلايا قابلة للتعديل: دوس على أي خلية واكتب. التنزيل بياخد آخر نسخة عدّلتها.</div>
   </section>
 
+  <div class="hint" style="margin-top:18px;text-align:center">
+    أسئلة الأماكن (مطاعم، كافيهات، صيدليات…) بتيجي من
+    <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener" style="color:#7cc4ff">OpenStreetMap</a>
+    © contributors (ODbL) — ببلاش ومن غير مفتاح.
+  </div>
+
   <section class="history" id="historyWrap" style="display:none">
     <h2>آخر الشغلانات</h2>
     <div id="history"></div>
@@ -174,10 +180,12 @@
 
 <script>
 const LABELS = {
-  name:"الاسم", category:"التصنيف", area:"المنطقة", address:"العنوان", phone:"تليفون",
-  rating:"التقييم", reviews:"عدد التقييمات", price:"السعر", hours:"المواعيد",
-  description:"الوصف", link:"اللينك", image:"الصورة", source_page:"الصفحة"
+  name:"الاسم", name_en:"الاسم بالإنجليزي", category:"التصنيف", area:"المنطقة",
+  address:"العنوان", phone:"تليفون", rating:"التقييم", reviews:"عدد التقييمات",
+  price:"السعر", hours:"المواعيد", description:"الوصف", website:"الموقع",
+  link:"اللينك", image:"الصورة", source_page:"الصفحة", lat:"خط العرض", lon:"خط الطول"
 };
+const LTR_COLS = new Set(["link","website","image","source_page","lat","lon","phone","price"]);
 const $ = (id) => document.getElementById(id);
 let state = { jobId:null, rows:[], columns:[], hidden:new Set(), timer:null, query:"" };
 
@@ -292,13 +300,15 @@ function renderTable(){
       if(c === "image" && v.startsWith("http"))
         return '<td><img class="thumb" src="'+esc(v)+'" loading="lazy" alt=""></td>';
       if(v.startsWith("http"))
-        return '<td contenteditable="true" data-r="'+i+'" data-c="'+c+'"><a href="'+esc(v)+'" target="_blank" rel="noopener">'+esc(short(v))+"</a></td>";
+        return '<td dir="ltr" contenteditable="true" data-r="'+i+'" data-c="'+c+'"><a href="'+esc(v)+'" target="_blank" rel="noopener">'+esc(short(v))+"</a></td>";
+      if(LTR_COLS.has(c))
+        return '<td dir="ltr" contenteditable="true" data-r="'+i+'" data-c="'+c+'">'+esc(v)+"</td>";
       return '<td contenteditable="true" data-r="'+i+'" data-c="'+c+'">'+esc(v)+"</td>";
     }).join("") + "</tr>";
   }).join("");
 }
 
-function short(u){ try{ const x = new URL(u); return x.hostname + x.pathname.slice(0,40); }catch(e){ return u.slice(0,50); } }
+function short(u){ try{ const x = new URL(u); return x.hostname.replace(/^www\./,""); }catch(e){ return u.slice(0,30); } }
 function esc(s){ return s.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;"); }
 
 $("tbl").querySelector("tbody").addEventListener("input", (e)=>{
