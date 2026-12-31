@@ -12,12 +12,13 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from qataf import export, llm, pipeline, store
+from qataf import export, fetch, llm, pipeline, store
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
 DATA = os.path.join(ROOT, "data")
 os.makedirs(DATA, exist_ok=True)
 
+SYNC = os.environ.get("QATAF_SYNC", "").strip() in ("1", "true", "yes")
 app = FastAPI(title="Qataf")
 app.mount("/static", StaticFiles(directory=os.path.join(ROOT, "web")), name="static")
 
@@ -81,7 +82,40 @@ def index():
 
 @app.get("/api/health")
 def health():
-    return {"ok": True, "llm": llm.available(), "model": llm.MODEL}
+    return {
+        "ok": True,
+        "llm": llm.available(),
+        "model": llm.MODEL,
+        "mode": "sync" if SYNC else "job",
+        "chrome": bool(fetch.chrome_path()),
+    }
+
+
+@app.post("/api/run-sync")
+def run_sync_endpoint(req: RunRequest):
+    """Same work, answered in one response. For hosts that stop the process after it."""
+    if not req.input.strip():
+        raise HTTPException(400, "اكتب لينك أو جملة الأول")
+    lines: list[str] = []
+    try:
+        result = pipeline.run_sync(
+            req.input, req.fields or None, max_pages=min(req.max_pages, 4),
+            use_llm=req.use_llm, render_js=req.render_js,
+            log=lambda m: lines.append(m),
+        )
+    except Exception as exc:  # noqa: BLE001
+        traceback.print_exc()
+        return JSONResponse({"status": "error", "error": f"{type(exc).__name__}: {exc}",
+                             "log": lines}, status_code=200)
+    return {
+        "status": "done",
+        "rows": result["rows"],
+        "columns": result["columns"],
+        "sources": result["sources"],
+        "strategies": result["strategies"],
+        "seconds": result["seconds"],
+        "log": lines,
+    }
 
 
 @app.post("/api/run")
@@ -129,7 +163,9 @@ def export_edited(req: ExportRequest):
         "sources": sorted({str(r.get("source_page", "")) for r in req.rows if r.get("source_page")}),
     }
     export.build(req.rows, req.columns, meta, path)
-    return {"file": f"/api/file/{os.path.basename(path)}", "name": os.path.basename(path)}
+    # the bytes go back in this same response: no second request, no shared disk
+    return FileResponse(path, filename=os.path.basename(path),
+                        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
 
 
 @app.get("/api/file/{name}")

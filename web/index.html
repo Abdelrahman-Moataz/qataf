@@ -187,7 +187,7 @@ const LABELS = {
 };
 const LTR_COLS = new Set(["link","website","image","source_page","lat","lon","phone","price"]);
 const $ = (id) => document.getElementById(id);
-let state = { jobId:null, rows:[], columns:[], hidden:new Set(), timer:null, query:"" };
+let state = { jobId:null, rows:[], columns:[], hidden:new Set(), timer:null, query:"", mode:"job" };
 
 function toast(msg){
   const t = $("toast"); t.textContent = msg; t.classList.add("show");
@@ -197,6 +197,7 @@ function toast(msg){
 async function health(){
   try{
     const r = await fetch("/api/health"); const d = await r.json();
+    state.mode = d.mode || "job";
     $("llmDot").classList.toggle("on", !!d.llm);
     $("llmText").textContent = d.llm ? "الموديل شغّال ("+d.model+")" : "الموديل مقفول — محتاج مفتاح Gemini";
   }catch(e){ $("llmText").textContent = "مش قادر أوصل للسيرفر"; }
@@ -223,6 +224,7 @@ async function start(){
   $("log").textContent = "ببدأ…";
   $("go").disabled = true;
   const fields = $("fields").value.split(/[,،]/).map(s=>s.trim()).filter(Boolean);
+  if(state.mode === "sync"){ return runSync(input, fields); }
   try{
     const r = await fetch("/api/run", {
       method:"POST", headers:{"content-type":"application/json"},
@@ -235,6 +237,29 @@ async function start(){
     poll();
   }catch(err){
     $("go").disabled = false;
+    toast("مش قادر أبدأ: " + err.message.slice(0,120));
+  }
+}
+
+async function runSync(input, fields){
+  const started = Date.now();
+  const tick = setInterval(()=>{
+    $("log").textContent = "بجمع الداتا… " + Math.round((Date.now()-started)/1000) + " ثانية";
+  }, 1000);
+  try{
+    const r = await fetch("/api/run-sync", {
+      method:"POST", headers:{"content-type":"application/json"},
+      body: JSON.stringify({ input, fields, max_pages: parseInt($("pages").value||"4",10),
+                             use_llm: $("llm").value === "1" })
+    });
+    const d = await r.json();
+    clearInterval(tick);
+    $("go").disabled = false;
+    $("log").textContent = (d.log||[]).join("\n") || "خلصت";
+    if(d.status === "done"){ finish(d); }
+    else { toast("الوقفة: " + (d.error||"خطأ").slice(0,140)); }
+  }catch(err){
+    clearInterval(tick); $("go").disabled = false;
     toast("مش قادر أبدأ: " + err.message.slice(0,120));
   }
 }
@@ -326,9 +351,11 @@ $("dl").addEventListener("click", async ()=>{
       body: JSON.stringify({ query: state.query, columns: cols, rows: state.rows })
     });
     if(!r.ok) throw new Error(await r.text());
-    const d = await r.json();
+    const blob = await r.blob();
+    const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
-    a.href = d.file; a.download = d.name; document.body.appendChild(a); a.click(); a.remove();
+    a.href = url; a.download = "qataf.xlsx"; document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(()=>URL.revokeObjectURL(url), 4000);
   }catch(err){ toast("التنزيل فشل: " + err.message.slice(0,120)); }
 });
 
