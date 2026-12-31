@@ -20,7 +20,9 @@ os.makedirs(DATA, exist_ok=True)
 
 SYNC = os.environ.get("QATAF_SYNC", "").strip() in ("1", "true", "yes")
 app = FastAPI(title="Qataf")
-app.mount("/static", StaticFiles(directory=os.path.join(ROOT, "web")), name="static")
+WEB_DIR = os.path.join(ROOT, "web")
+if os.path.isdir(WEB_DIR):
+    app.mount("/static", StaticFiles(directory=WEB_DIR), name="static")
 
 JOBS: dict[str, dict] = {}
 LOCK = threading.Lock()
@@ -77,7 +79,10 @@ def _worker(job_id: str, req: RunRequest) -> None:
 
 @app.get("/")
 def index():
-    return FileResponse(os.path.join(ROOT, "web", "index.html"))
+    page = os.path.join(WEB_DIR, "index.html")
+    if not os.path.exists(page):
+        return JSONResponse({"error": "web/index.html missing"}, status_code=500)
+    return FileResponse(page)
 
 
 @app.get("/api/health")
