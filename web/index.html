@@ -1,0 +1,354 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Qataf — لينك أو جملة، وتطلع Excel</title>
+<style>
+  :root{
+    --bg:#080b12; --card:#0f1520; --card2:#131b28; --line:#1f2937; --line2:#2a3648;
+    --text:#e8eef7; --muted:#8b9bb4; --accent:#34d399; --accent2:#0ea5e9; --warn:#f59e0b;
+    --radius:14px; --mono:ui-monospace,SFMono-Regular,Menlo,monospace;
+  }
+  *{box-sizing:border-box}
+  body{
+    margin:0; background:
+      radial-gradient(900px 500px at 85% -10%, rgba(52,211,153,.13), transparent 60%),
+      radial-gradient(700px 400px at 10% 0%, rgba(14,165,233,.10), transparent 55%),
+      var(--bg);
+    color:var(--text); font-family:"Segoe UI",system-ui,-apple-system,"Noto Sans Arabic",sans-serif;
+    min-height:100vh; padding:28px 18px 60px;
+  }
+  .wrap{max-width:1120px;margin:0 auto}
+  header{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;flex-wrap:wrap;margin-bottom:22px}
+  .brand{display:flex;align-items:center;gap:12px}
+  .mark{width:42px;height:42px;border-radius:12px;background:linear-gradient(140deg,var(--accent),var(--accent2));
+        display:grid;place-items:center;font-weight:800;color:#04110c;font-size:18px}
+  h1{font-size:22px;margin:0;letter-spacing:.2px}
+  .sub{color:var(--muted);font-size:13px;margin-top:3px}
+  .pill{border:1px solid var(--line2);background:var(--card);color:var(--muted);
+        border-radius:999px;padding:6px 12px;font-size:12px;display:flex;align-items:center;gap:7px}
+  .dot{width:7px;height:7px;border-radius:50%;background:var(--muted)}
+  .dot.on{background:var(--accent);box-shadow:0 0 0 3px rgba(52,211,153,.15)}
+  .card{background:linear-gradient(180deg,var(--card),var(--card2));border:1px solid var(--line);
+        border-radius:var(--radius);padding:18px}
+  .row{display:flex;gap:10px;flex-wrap:wrap}
+  .inputwrap{flex:1 1 420px;display:flex;align-items:center;gap:10px;background:#0a1017;
+             border:1px solid var(--line2);border-radius:12px;padding:0 14px;transition:border-color .15s}
+  .inputwrap:focus-within{border-color:var(--accent)}
+  .inputwrap svg{opacity:.5;flex:none}
+  input[type=text],input[type=number]{background:transparent;border:0;outline:0;color:var(--text);
+        font-size:15px;padding:15px 0;width:100%;font-family:inherit}
+  input::placeholder{color:#5c6b83}
+  button{font-family:inherit;cursor:pointer;border-radius:11px;border:1px solid var(--line2);
+         background:#16202e;color:var(--text);padding:13px 18px;font-size:14px;transition:.15s}
+  button:hover{border-color:#3b4a61}
+  button.primary{background:linear-gradient(140deg,var(--accent),#22c1a0);color:#04110c;font-weight:700;border:0}
+  button.primary:disabled{opacity:.55;cursor:progress}
+  button.ghost{background:transparent}
+  .chips{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}
+  .chip{border:1px dashed var(--line2);background:transparent;color:var(--muted);
+        border-radius:999px;padding:7px 13px;font-size:12.5px}
+  .chip:hover{color:var(--text);border-color:var(--accent);border-style:solid}
+  .opts{display:flex;gap:18px;flex-wrap:wrap;margin-top:16px;align-items:center;color:var(--muted);font-size:13px}
+  .opts label{display:flex;align-items:center;gap:8px}
+  .opts input[type=text]{border-bottom:1px solid var(--line2);padding:4px 0;width:200px;font-size:13px}
+  .opts input[type=number]{width:52px;border-bottom:1px solid var(--line2);padding:4px 0;font-size:13px;text-align:center}
+  .opts select{background:#0a1017;color:var(--text);border:1px solid var(--line2);border-radius:8px;padding:6px 8px;font-family:inherit;font-size:13px}
+  .status{margin-top:16px;display:none}
+  .status.show{display:block}
+  .bar{height:3px;background:#0a1017;border-radius:99px;overflow:hidden;margin-bottom:12px}
+  .bar i{display:block;height:100%;width:30%;background:linear-gradient(90deg,var(--accent),var(--accent2));
+         border-radius:99px;animation:slide 1.4s infinite ease-in-out}
+  @keyframes slide{0%{transform:translateX(-100%)}100%{transform:translateX(400%)}}
+  .log{font-family:var(--mono);font-size:12px;color:#9fb0c8;background:#080d14;border:1px solid var(--line);
+       border-radius:10px;padding:12px;max-height:190px;overflow:auto;white-space:pre-wrap;line-height:1.75;direction:ltr;text-align:left}
+  .result{margin-top:20px;display:none}
+  .result.show{display:block}
+  .resulthead{display:flex;justify-content:space-between;align-items:center;gap:14px;flex-wrap:wrap;margin-bottom:12px}
+  .count{font-size:15px}
+  .count b{color:var(--accent)}
+  .meta{color:var(--muted);font-size:12px;margin-top:4px}
+  .cols{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px}
+  .colchip{font-size:11.5px;border:1px solid var(--line2);border-radius:999px;padding:4px 10px;
+           color:var(--muted);background:#0c131c;cursor:pointer;user-select:none}
+  .colchip.off{opacity:.35;text-decoration:line-through}
+  .tablewrap{overflow:auto;max-height:62vh;border:1px solid var(--line);border-radius:12px;background:#0a1017}
+  table{border-collapse:separate;border-spacing:0;width:100%;font-size:13px}
+  thead th{position:sticky;top:0;background:#101a26;color:#a9bad2;font-weight:600;text-align:start;
+           padding:11px 12px;border-bottom:1px solid var(--line2);white-space:nowrap;font-size:12px}
+  tbody td{padding:9px 12px;border-bottom:1px solid #141d29;vertical-align:top;max-width:340px}
+  tbody tr:hover td{background:#0e1721}
+  td[contenteditable]:focus{outline:2px solid var(--accent);outline-offset:-2px;background:#0c1620}
+  td a{color:#7cc4ff;text-decoration:none}
+  .thumb{width:34px;height:34px;border-radius:7px;object-fit:cover;background:#16202e;display:block}
+  .empty{color:var(--muted);text-align:center;padding:26px;font-size:13px}
+  .history{margin-top:26px}
+  .history h2{font-size:14px;color:var(--muted);font-weight:600;margin:0 0 10px}
+  .hitem{display:flex;justify-content:space-between;gap:12px;padding:10px 12px;border:1px solid var(--line);
+         border-radius:10px;margin-bottom:8px;font-size:13px;background:#0b121a}
+  .hitem span.q{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .hitem .when{color:var(--muted);font-size:11.5px;flex:none}
+  .toast{position:fixed;bottom:22px;inset-inline-start:50%;transform:translateX(-50%) translateY(20px);
+         background:#2a1215;border:1px solid #7f1d1d;color:#fecaca;padding:12px 18px;border-radius:11px;
+         font-size:13px;opacity:0;transition:.25s;pointer-events:none;max-width:80vw}
+  .toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+  .hint{color:#5c6b83;font-size:11.5px;margin-top:10px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="brand">
+      <div class="mark">ق</div>
+      <div>
+        <h1>Qataf <span style="color:var(--muted);font-weight:400;font-size:15px">— قطْف</span></h1>
+        <div class="sub">لينك أو جملة تدخلها… ترجعلك جدول وتنزّله Excel</div>
+      </div>
+    </div>
+    <div class="pill" id="llmPill"><span class="dot" id="llmDot"></span><span id="llmText">بيفحص الإعدادات…</span></div>
+  </header>
+
+  <section class="card">
+    <div class="row">
+      <div class="inputwrap">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M10 13a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-1 1"/><path d="M14 11a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l1-1"/>
+        </svg>
+        <input id="q" type="text" autocomplete="off"
+               placeholder="https://example.com/list  أو  «مطاعم في القاهرة»" />
+      </div>
+      <button class="primary" id="go">اجمع الداتا</button>
+    </div>
+
+    <div class="chips" id="chips">
+      <button class="chip">مطاعم في القاهرة</button>
+      <button class="chip">فنادق في دبي</button>
+      <button class="chip">عقارات للبيع في المعادي</button>
+      <button class="chip">وظائف تصميم عن بعد</button>
+      <button class="chip">أفضل لابتوبات 2026</button>
+      <button class="chip">https://books.toscrape.com/</button>
+    </div>
+
+    <div class="opts">
+      <label>الأعمدة اللي عايزها <input id="fields" type="text" placeholder="الاسم, العنوان, التليفون" /></label>
+      <label>صفحات <input id="pages" type="number" min="1" max="10" value="4" /></label>
+      <label>الموديل
+        <select id="llm">
+          <option value="1">شغّل (أفهم أحسن)</option>
+          <option value="0">اقفل (أسرع)</option>
+        </select>
+      </label>
+    </div>
+    <div class="hint">الأعمدة اختيارية: لو سبتها فاضية، الأداة تختار اللي لقيته. لو كتبتها، بتترتب زي ما طلبت.</div>
+
+    <div class="status" id="status">
+      <div class="bar"><i></i></div>
+      <div class="log" id="log"></div>
+    </div>
+  </section>
+
+  <section class="result" id="result">
+    <div class="resulthead">
+      <div>
+        <div class="count">وصلت <b id="rowCount">0</b> صف</div>
+        <div class="meta" id="runMeta"></div>
+      </div>
+      <div class="row">
+        <button class="ghost" id="again">جرّب تاني</button>
+        <button class="primary" id="dl">تنزيل Excel</button>
+      </div>
+    </div>
+    <div class="cols" id="colChips"></div>
+    <div class="tablewrap"><table id="tbl"><thead></thead><tbody></tbody></table></div>
+    <div class="hint">الخلايا قابلة للتعديل: دوس على أي خلية واكتب. التنزيل بياخد آخر نسخة عدّلتها.</div>
+  </section>
+
+  <section class="history" id="historyWrap" style="display:none">
+    <h2>آخر الشغلانات</h2>
+    <div id="history"></div>
+  </section>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+const LABELS = {
+  name:"الاسم", category:"التصنيف", area:"المنطقة", address:"العنوان", phone:"تليفون",
+  rating:"التقييم", reviews:"عدد التقييمات", price:"السعر", hours:"المواعيد",
+  description:"الوصف", link:"اللينك", image:"الصورة", source_page:"الصفحة"
+};
+const $ = (id) => document.getElementById(id);
+let state = { jobId:null, rows:[], columns:[], hidden:new Set(), timer:null, query:"" };
+
+function toast(msg){
+  const t = $("toast"); t.textContent = msg; t.classList.add("show");
+  setTimeout(()=>t.classList.remove("show"), 4200);
+}
+
+async function health(){
+  try{
+    const r = await fetch("/api/health"); const d = await r.json();
+    $("llmDot").classList.toggle("on", !!d.llm);
+    $("llmText").textContent = d.llm ? "الموديل شغّال ("+d.model+")" : "الموديل مقفول — محتاج مفتاح Gemini";
+  }catch(e){ $("llmText").textContent = "مش قادر أوصل للسيرفر"; }
+}
+
+$("chips").addEventListener("click", (e)=>{
+  if(!e.target.classList.contains("chip")) return;
+  $("q").value = e.target.textContent.trim();
+  $("q").focus();
+});
+
+$("q").addEventListener("keydown", (e)=>{ if(e.key === "Enter") start(); });
+
+$("go").addEventListener("click", start);
+$("again").addEventListener("click", ()=>{ $("result").classList.remove("show"); $("q").focus(); });
+
+async function start(){
+  const input = $("q").value.trim();
+  if(!input){ toast("اكتب لينك أو جملة الأول"); return; }
+  state.query = input;
+  state.hidden = new Set();
+  $("result").classList.remove("show");
+  $("status").classList.add("show");
+  $("log").textContent = "ببدأ…";
+  $("go").disabled = true;
+  const fields = $("fields").value.split(/[,،]/).map(s=>s.trim()).filter(Boolean);
+  try{
+    const r = await fetch("/api/run", {
+      method:"POST", headers:{"content-type":"application/json"},
+      body: JSON.stringify({ input, fields, max_pages: parseInt($("pages").value||"4",10),
+                             use_llm: $("llm").value === "1" })
+    });
+    if(!r.ok){ const t = await r.text(); throw new Error(t); }
+    const d = await r.json();
+    state.jobId = d.job_id;
+    poll();
+  }catch(err){
+    $("go").disabled = false;
+    toast("مش قادر أبدأ: " + err.message.slice(0,120));
+  }
+}
+
+function poll(){
+  clearInterval(state.timer);
+  state.timer = setInterval(async ()=>{
+    try{
+      const r = await fetch("/api/job/" + state.jobId);
+      const d = await r.json();
+      if(d.log && d.log.length){
+        const box = $("log");
+        box.textContent = d.log.join("\n");
+        box.scrollTop = box.scrollHeight;
+      }
+      if(d.status === "done"){ clearInterval(state.timer); finish(d); }
+      if(d.status === "error"){
+        clearInterval(state.timer); $("go").disabled = false;
+        toast("الوقفة: " + (d.error||"خطأ").slice(0,140));
+      }
+    }catch(e){ /* keep polling */ }
+  }, 1200);
+}
+
+function finish(d){
+  $("go").disabled = false;
+  state.rows = d.rows || [];
+  state.columns = d.columns || [];
+  $("rowCount").textContent = state.rows.length;
+  const strat = Object.entries(d.strategies||{}).map(([k,v])=>k+"×"+v).join(" · ");
+  $("runMeta").textContent = (d.sources?.length||0)+" صفحة · "+strat+" · "+(d.seconds||0)+" ثانية";
+  renderCols();
+  renderTable();
+  $("result").classList.add("show");
+  loadHistory();
+  if(!state.rows.length) toast("ملقيتش صفوف في الصفحة دي — جرّب لينك listing أو جملة أوسع");
+}
+
+function renderCols(){
+  const box = $("colChips"); box.innerHTML = "";
+  state.columns.forEach((c)=>{
+    const el = document.createElement("button");
+    el.className = "colchip" + (state.hidden.has(c) ? " off" : "");
+    el.textContent = LABELS[c] || c;
+    el.onclick = ()=>{ state.hidden.has(c) ? state.hidden.delete(c) : state.hidden.add(c);
+                       renderCols(); renderTable(); };
+    box.appendChild(el);
+  });
+}
+
+function renderTable(){
+  const cols = state.columns.filter(c=>!state.hidden.has(c));
+  const thead = $("tbl").querySelector("thead");
+  const tbody = $("tbl").querySelector("tbody");
+  thead.innerHTML = "<tr>" + cols.map(c=>"<th>"+(LABELS[c]||c)+"</th>").join("") + "</tr>";
+  if(!state.rows.length){
+    tbody.innerHTML = '<tr><td class="empty" colspan="'+Math.max(1,cols.length)+'">مفيش داتا</td></tr>';
+    return;
+  }
+  tbody.innerHTML = state.rows.map((row, i)=>{
+    return "<tr>" + cols.map(c=>{
+      const v = row[c] == null ? "" : String(row[c]);
+      if(c === "image" && v.startsWith("http"))
+        return '<td><img class="thumb" src="'+esc(v)+'" loading="lazy" alt=""></td>';
+      if(v.startsWith("http"))
+        return '<td contenteditable="true" data-r="'+i+'" data-c="'+c+'"><a href="'+esc(v)+'" target="_blank" rel="noopener">'+esc(short(v))+"</a></td>";
+      return '<td contenteditable="true" data-r="'+i+'" data-c="'+c+'">'+esc(v)+"</td>";
+    }).join("") + "</tr>";
+  }).join("");
+}
+
+function short(u){ try{ const x = new URL(u); return x.hostname + x.pathname.slice(0,40); }catch(e){ return u.slice(0,50); } }
+function esc(s){ return s.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;"); }
+
+$("tbl").querySelector("tbody").addEventListener("input", (e)=>{
+  const td = e.target.closest("td[contenteditable]");
+  if(!td) return;
+  const r = parseInt(td.dataset.r,10), c = td.dataset.c;
+  state.rows[r][c] = td.textContent.trim();
+});
+
+$("dl").addEventListener("click", async ()=>{
+  const cols = state.columns.filter(c=>!state.hidden.has(c));
+  try{
+    const r = await fetch("/api/export", {
+      method:"POST", headers:{"content-type":"application/json"},
+      body: JSON.stringify({ query: state.query, columns: cols, rows: state.rows })
+    });
+    if(!r.ok) throw new Error(await r.text());
+    const d = await r.json();
+    const a = document.createElement("a");
+    a.href = d.file; a.download = d.name; document.body.appendChild(a); a.click(); a.remove();
+  }catch(err){ toast("التنزيل فشل: " + err.message.slice(0,120)); }
+});
+
+async function loadHistory(){
+  try{
+    const r = await fetch("/api/history"); const d = await r.json();
+    const runs = (d.runs||[]).filter(x=>x.status === "done").slice(0,6);
+    if(!runs.length) return;
+    $("historyWrap").style.display = "block";
+    $("history").innerHTML = runs.map(x=>
+      '<div class="hitem"><span class="q">'+esc(x.query)+'</span><span class="when">'+esc(x.created_at)+' · '+x.rows+' صف</span></div>'
+    ).join("");
+  }catch(e){}
+}
+
+health();
+loadHistory();
+
+// ?job=<id> reopens a finished run (also handy for sharing a screenshot of one)
+const params = new URLSearchParams(location.search);
+if(params.get("q")) $("q").value = params.get("q");
+if(params.get("job")){
+  (async ()=>{
+    try{
+      const r = await fetch("/api/job/" + params.get("job"));
+      const d = await r.json();
+      if(d.status === "done"){ state.jobId = d.id; state.query = params.get("q") || ""; finish(d); }
+    }catch(e){}
+  })();
+}
+</script>
+</body>
+</html>
