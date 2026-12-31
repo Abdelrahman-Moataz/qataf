@@ -247,20 +247,70 @@ function osmRow(el, label){
   return row;
 }
 
-const PROXIES = [
-  (u)=>u,
-  (u)=>"https://api.allorigins.win/raw?url="+encodeURIComponent(u),
-  (u)=>"https://corsproxy.io/?url="+encodeURIComponent(u),
+// Reading another site from a phone browser is a CORS problem, not a scraping
+// problem: the page can't read a cross-origin response the site doesn't allow.
+// r.jina.ai returns the page as text with CORS open; a direct fetch works on the
+// sites that send the header themselves.
+const READERS = [
+  (u)=>({url:u, kind:"html"}),
+  (u)=>({url:"https://r.jina.ai/"+u, kind:"md"}),
 ];
 
 async function fetchPage(url){
-  for(const make of PROXIES){
+  for(const make of READERS){
+    const target = make(url);
     try{
-      const r = await fetch(make(url), {redirect:"follow"});
-      if(r.ok){ const txt = await r.text(); if(txt && txt.length>500) return txt; }
-    }catch(e){ /* next proxy */ }
+      const r = await fetch(target.url, {redirect:"follow"});
+      if(r.ok){ const txt = await r.text(); if(txt && txt.length>400) return {text:txt, kind:target.kind}; }
+    }catch(e){ /* next reader */ }
   }
-  return "";
+  return null;
+}
+
+function markdownRows(md, base){
+  const rows = [];
+  const seen = new Set();
+  const lines = md.split("\n");
+  const itemRe = /^\s*(?:\d+\.|[-*+])\s+(.*)$/;
+  for(const line of lines){
+    const m = line.match(itemRe);
+    if(!m) continue;
+    let body = m[1];
+    const row = {};
+    const img = body.match(/!\[[^\]]*\]\(([^)\s]+)[^)]*\)/);
+    if(img){ try{ row.image = new URL(img[1], base).href; }catch(e){} }
+    const link = body.match(/\[([^\]]{3,180})\]\(([^)\s]+)[^)]*\)/);
+    if(link){
+      row.name = link[1].replace(/\s+/g," ").trim();
+      try{ row.link = new URL(link[2], base).href; }catch(e){}
+    } else {
+      const txt = body.replace(/!\[[^\]]*\]\([^)]*\)/g,"").replace(/\s+/g," ").trim();
+      if(txt.length < 4) continue;
+      row.name = txt.slice(0,120);
+    }
+    const price = body.match(/(?:EGP|E£|USD|SAR|AED|\$|€|£|ج\.م|جنيه|ريال)\s?[\d][\d,.]*/i);
+    if(price) row.price = price[0].trim();
+    const rating = body.match(/(\d(?:[.,]\d)?)\s*(?:\/|out of|من)\s*5/i);
+    if(rating) row.rating = rating[1].replace(",",".");
+    if(!row.name || row.name.length < 3) continue;
+    const key = row.name.toLowerCase();
+    if(seen.has(key)) continue;
+    seen.add(key);
+    rows.push(row);
+  }
+  if(rows.length) return {rows, how:"list (md)"};
+  const links = [];
+  const linkRe = /\[([^\]]{12,160})\]\((https?:\/\/[^)\s]+)[^)]*\)/g;
+  let mm;
+  const seen2 = new Set();
+  while((mm = linkRe.exec(md)) !== null){
+    const name = mm[1].replace(/\s+/g," ").trim();
+    if(seen2.has(name)) continue;
+    seen2.add(name);
+    links.push({name, link:mm[2]});
+    if(links.length >= 60) break;
+  }
+  return {rows: links, how: "links (md)"};
 }
 
 function jsonLdRows(doc, base){
@@ -399,9 +449,9 @@ async function run(){
       for(const u of lines.slice(0,maxPages)){
         const url = normUrl(u);
         log("→ " + url);
-        const html = await fetchPage(url);
-        if(!html){ log("  مش قادر أفتح الصفحة (المتصفح مبيسمحش)"); continue; }
-        const got = extract(html, url);
+        const page = await fetchPage(url);
+        if(!page){ log("  مش قادر أفتح الصفحة (المتصفح مبيسمحش)"); continue; }
+        const got = page.kind === "md" ? markdownRows(page.text, url) : extract(page.text, url);
         log("  " + got.rows.length + " صف (" + got.how + ")");
         got.rows.forEach(r=>{ r.source_page = url; });
         rows = rows.concat(got.rows); sources.push(url); how = got.how;
