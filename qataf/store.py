@@ -6,7 +6,9 @@ import json
 import os
 import sqlite3
 
-DB_PATH = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "data", "qataf.db")
+from . import paths
+
+DB_PATH = os.path.join(paths.data_dir(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "qataf.db")
 
 
 def _conn() -> sqlite3.Connection:

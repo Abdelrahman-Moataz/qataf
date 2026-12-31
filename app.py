@@ -12,11 +12,10 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from qataf import export, fetch, llm, pipeline, store
+from qataf import export, fetch, llm, paths, pipeline, store
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
-DATA = os.path.join(ROOT, "data")
-os.makedirs(DATA, exist_ok=True)
+DATA = paths.data_dir(ROOT)
 
 SYNC = os.environ.get("QATAF_SYNC", "").strip() in ("1", "true", "yes")
 app = FastAPI(title="Qataf")

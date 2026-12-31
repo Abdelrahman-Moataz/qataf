@@ -9,7 +9,7 @@ import urllib.parse
 
 import httpx
 
-from . import discover, export, fetch, llm, places
+from . import paths, discover, export, fetch, llm, places
 from .extract import dedupe, extract, order_columns
 from .fetch import Fetcher
 
@@ -121,9 +121,7 @@ async def run(query: str, fields: list[str] | None = None, max_pages: int = 5,
             columns = order_columns(rows)
         say(f"الإجمالي بعد شيل التكرار: {len(rows)} صف")
 
-        out_dir = os.environ.get("QATAF_DATA_DIR") or os.path.join(
-            os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "data")
-        os.makedirs(out_dir, exist_ok=True)
+        out_dir = paths.data_dir(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
         stamp = dt.datetime.now().strftime("%Y%m%d-%H%M%S")
         xlsx = os.path.join(out_dir, f"qataf-{stamp}.xlsx")
         title = place_note or (query[:28] if not discover.looks_like_url(query) else "Data")
