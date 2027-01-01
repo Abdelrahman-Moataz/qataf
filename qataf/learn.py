@@ -150,7 +150,12 @@ def detail_fields(html: str, base: str) -> dict:
     if text:
         half = len(text) // 2
         if half > 30 and text[:half].strip() == text[half:].strip():
-            out["description"] = text[:half].strip()
+            text = text[:half].strip()
+        head = text[:120]
+        repeat = text.find(head, 120) if head else -1
+        if repeat > 0:
+            text = text[:repeat].strip()
+        out["description"] = text[:600]
     pics = media.gallery(html, base)
     if pics:
         out["image"] = pics[0]
