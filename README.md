@@ -70,3 +70,32 @@ python app.py
   وبعضها بيسمح بحد أقصى للطلبات. الأداة بتحترم robots.txt افتراضيًا
   وبتبطّأ الطلبات على نفس الدومين.
 - مفيش أي مفتاح أو كوكيز متخزنة في الكود.
+
+## Scheduled runs and what changed
+
+A saved run keeps its last result. Every later run reports only what moved: new rows, gone rows, and which values changed, compared by link (or name when there is no link).
+
+- `POST /api/saved` saves a query with a cadence (`hourly`, `daily`, `weekly`).
+- `POST /api/saved/{id}/run` runs it now and returns the diff.
+- `GET /api/saved/{id}/diff` returns the last diff on its own.
+- On your own machine a scheduler thread fires saved runs when they come due. On a serverless host the process stops between requests, so there the saved run fires when the page is open or when you press Run now.
+
+## Learn a site once
+
+`POST /api/learn/read` reads a page and finds the repeating block, guessing name, price, image and link. You rename what you want, preview it, and `POST /api/recipes` keeps it against the domain. Every later run of that site uses the recipe exactly instead of guessing. A recipe that stops matching reports "the saved recipe for <domain> matched nothing on this page: the page changed, so nothing was guessed" rather than returning empty rows.
+
+## Going deeper
+
+`paginate` follows the next page (rel=next, a link that says next, or the next number) up to `max_pages`. `detail` opens each item's own page for the fields a listing never shows, up to `detail_limit` items. Both are off/on switches in the page and fields in `POST /api/run-sync`.
+
+## Comparing two runs
+
+`POST /api/compare` takes any two result sets and returns added, removed and changed rows. The page keeps the last five runs of a query in the browser so you can pick which one to compare against, and downloads the changes as their own Excel with a `change` column.
+
+## Pictures, videos, and other outputs
+
+`image`, `gallery` and `video` columns, a zip of every picture (`POST /api/zip`), thumbnails inside the sheet (`thumbnails`), and a "Copy for Google Sheets" button that copies the table and opens a fresh sheet. The app cannot sign in to a Google account by itself, and no service account is used.
+
+## Manners
+
+robots.txt is checked before every page, and a page that shows a sign-in wall or a challenge stops the run instead of being retried. Signed-in pages are read in your own Chrome profile on your own machine only; the tool never types a password or a code.
