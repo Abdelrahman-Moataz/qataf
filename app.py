@@ -68,6 +68,19 @@ class SavedRequest(BaseModel):
     render_js: bool = True
 
 
+class RestoreItem(BaseModel):
+    query: str
+    cadence: str = "daily"
+    fields: list[str] | None = None
+    options: dict = {}
+    snapshot: list[dict] = []
+    last_run: str = ""
+
+
+class RestoreRequest(BaseModel):
+    items: list[RestoreItem]
+
+
 class SavedPatch(BaseModel):
     query: str | None = None
     cadence: str | None = None
@@ -327,6 +340,21 @@ def saved_create(req: SavedRequest):
                         {"max_pages": req.max_pages, "use_llm": req.use_llm, "render_js": req.render_js})
     item.pop("snapshot", None)
     return item
+
+
+@app.post("/api/saved/restore")
+def saved_restore(req: RestoreRequest):
+    """A serverless host forgets its disk, so the browser hands the saved runs back."""
+    have = {item["query"] for item in saved.all_saved()}
+    made = 0
+    for it in req.items[:50]:
+        if it.query in have:
+            continue
+        item = saved.create(it.query, it.cadence, it.fields or [], it.options or {})
+        if it.snapshot:
+            saved.set_snapshot(item["id"], it.snapshot, it.last_run)
+        made += 1
+    return {"restored": made}
 
 
 @app.patch("/api/saved/{saved_id}")

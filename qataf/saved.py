@@ -173,10 +173,19 @@ def record_run(saved_id: str, rows: list[dict], columns: list[str] | None = None
             (uuid.uuid4().hex[:12], saved_id, stamp, change["counts"]["added"],
              change["counts"]["removed"], change["counts"]["changed"],
              json.dumps({"added": change["added"][:200], "removed": change["removed"][:200],
-                         "changed": change["changed"][:200]}, ensure_ascii=False)))
+                         "changed": change["changed"][:200], "counts": change["counts"]},
+                        ensure_ascii=False)))
     change["ran_at"] = stamp
     change["first_run"] = not previous
     return change
+
+
+def set_snapshot(saved_id: str, rows: list[dict], last_run: str = "") -> None:
+    """Put back a result the browser kept, without pretending a run just happened."""
+    with _conn() as conn:
+        conn.execute("UPDATE saved SET snapshot=?, last_count=?, last_run=? WHERE id=?",
+                     (json.dumps(rows, ensure_ascii=False), len(rows),
+                      last_run or dt.datetime.now().strftime("%Y-%m-%d %H:%M"), saved_id))
 
 
 def last_diff(saved_id: str) -> dict | None:
@@ -194,7 +203,8 @@ def last_diff(saved_id: str) -> dict | None:
     out["added"] = detail.get("added", [])
     out["removed"] = detail.get("removed", [])
     out["changed"] = detail.get("changed", [])
-    out["counts"] = {"added": out.get("added", 0) if isinstance(out.get("added"), int) else len(out["added"]),
-                     "removed": len(out["removed"]), "changed": len(out["changed"]),
-                     "total": 0, "previous": 0}
+    out["counts"] = {"added": len(out["added"]), "removed": len(out["removed"]),
+                     "changed": len(out["changed"]),
+                     "total": detail.get("counts", {}).get("total", 0),
+                     "previous": detail.get("counts", {}).get("previous", 0)}
     return out

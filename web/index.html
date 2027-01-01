@@ -529,12 +529,45 @@ function renderDiff(box, diff){
   box.innerHTML = html + (lines.length ? "<br>" + lines.join("<br>") : "");
 }
 
+function mirrorRead(){
+  try{ return JSON.parse(localStorage.getItem("qataf_saved_mirror") || "[]"); }catch(e){ return []; }
+}
+function mirrorWrite(items){
+  try{ localStorage.setItem("qataf_saved_mirror", JSON.stringify(items.slice(0,30))); }catch(e){}
+}
+function mirrorUpsert(item, snapshot){
+  const all = mirrorRead().filter(x=>x.query !== item.query);
+  const snap = snapshot || (mirrorRead().find(x=>x.query === item.query) || {}).snapshot || [];
+  all.unshift({ query: item.query, cadence: item.cadence, options: item.options || {}, snapshot: snap,
+                last_run: item.last_run || "" });
+  mirrorWrite(all);
+}
+function mirrorDrop(query){
+  mirrorWrite(mirrorRead().filter(x=>x.query !== query));
+}
+
+async function restoreSaved(){
+  const mine = mirrorRead();
+  if(!mine.length) return 0;
+  try{
+    const r = await fetch("/api/saved/restore", { method:"POST", headers:{"content-type":"application/json"},
+      body: JSON.stringify({ items: mine }) });
+    const d = await r.json();
+    return d.restored || 0;
+  }catch(e){ return 0; }
+}
+
 async function loadSaved(){
   try{
     const r = await fetch("/api/saved"); const d = await r.json();
     const items = d.saved || [];
     const box = $("slist");
-    if(!items.length){ box.innerHTML = '<div class="hint">No scheduled runs yet.</div>'; return; }
+    if(!items.length){
+      box.innerHTML = '<div class="hint">No scheduled runs yet.</div>';
+      if(await restoreSaved()){ return loadSaved(); }
+      return;
+    }
+    items.forEach(x=>mirrorUpsert(x));
     box.innerHTML = '<div class="saved">' + items.map(x =>
       '<div class="srow" data-id="' + x.id + '">'
       + '<span class="q">' + esc(x.query) + '</span>'
@@ -556,6 +589,7 @@ $("sadd").addEventListener("click", async ()=>{
                              use_llm: $("llm").value === "1" }) });
     const d = await r.json();
     if(!r.ok) throw new Error(d.detail || "could not save");
+    mirrorUpsert(d, []);
     toast("Saved: " + d.query + " (" + d.cadence + ")");
     $("sq").value = "";
     loadSaved();
@@ -571,7 +605,9 @@ $("slist").addEventListener("click", async (e)=>{
   const diffBox = row.querySelector(".diff");
   const act = btn.dataset.act;
   if(act === "del"){
+    const q = row.querySelector(".q") ? row.querySelector(".q").textContent : "";
     await fetch("/api/saved/" + id, { method:"DELETE" });
+    if(q) mirrorDrop(q);
     toast("Deleted");
     loadSaved();
 loadRecipes();
@@ -591,6 +627,7 @@ loadRecipes();
     if(d.status !== "done") throw new Error(d.error || "run failed");
     finish(d);
     renderDiff(diffBox, d.diff);
+    mirrorUpsert({ query: row.querySelector(".q").textContent, cadence: row.querySelector(".smeta").textContent.split(" ")[0] }, d.rows || []);
     loadSaved();
 loadRecipes();
   }catch(err){ diffBox.innerHTML = "Run failed: " + esc(String(err.message).slice(0,140)); }
