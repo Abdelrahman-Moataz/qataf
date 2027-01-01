@@ -11,6 +11,7 @@ from __future__ import annotations
 import base64
 import json
 import os
+import re
 import urllib.parse
 
 from bs4 import BeautifulSoup
@@ -168,39 +169,140 @@ async def search(fetcher: Fetcher, query: str, limit: int = 5) -> list[dict]:
     return clean
 
 
-NEXT_TEXT = ("next", "next page", "›", "»", "→", ">", "older", "more")
+NEXT_TEXT = ("next", "next page", "next ›", "›", "»", "→", "older", "older posts", "more")
+
+# A footer full of legal and account links is what a loose "next" guess follows.
+# None of these is ever the next page of a listing.
+JUNK_WORDS = (
+    "privacy", "terms", "term", "about", "contact", "login", "log-in", "signin", "sign-in",
+    "signup", "sign-up", "register", "help", "faq", "cookie", "legal", "policy", "imprint",
+    "sitemap", "careers", "advertise", "newsletter", "subscribe", "cart", "checkout",
+    "account", "wishlist", "returns", "shipping", "support", "unsubscribe", "accessibility",
+)
+
+PAGINATION_HINTS = (
+    "paginat", "pager", "page-nav", "pagenav", "page-numbers", "pagenumbers", "pages",
+    "paging", "page-links", "pagelinks", "pagination",
+)
+
+PAGE_PARAMS = (
+    "page", "p", "pg", "pageno", "pagenum", "page_number", "pagenumber", "paged",
+    "start", "offset", "pi", "pn",
+)
+
+_PAGE_IN_PATH = re.compile(r"/page[-_/]?(\d+)(?:\.html?|/)?$", re.I)
+_NUMBERED_PATH = re.compile(r"/p(?:age)?[-_]?(\d+)/?$", re.I)
+
+
+def _page_number(url: str) -> int | None:
+    """The page number a URL names, or None when it names none (so it is page one)."""
+    parts = urllib.parse.urlsplit(url)
+    query = urllib.parse.parse_qs(parts.query)
+    for key, values in query.items():
+        if key.lower() in PAGE_PARAMS and values and values[0].strip().isdigit():
+            return int(values[0].strip())
+    for pattern in (_PAGE_IN_PATH, _NUMBERED_PATH):
+        found = pattern.search(parts.path)
+        if found:
+            return int(found.group(1))
+    return None
+
+
+def _looks_junk(text: str, url: str) -> bool:
+    haystack = " ".join([text or "", urllib.parse.urlsplit(url).path, urllib.parse.urlsplit(url).query]).lower()
+    return any(word in haystack for word in JUNK_WORDS)
+
+
+def _in_pagination(el) -> bool:
+    """Is this link inside something the page itself calls pagination?"""
+    node = el
+    while node is not None and getattr(node, "name", None) not in (None, "[document]", "html", "body"):
+        name = (node.name or "").lower()
+        label = " ".join([
+            " ".join(node.get("class") or []),
+            str(node.get("id") or ""),
+            str(node.get("role") or ""),
+            str(node.get("aria-label") or ""),
+            str(node.get("data-testid") or ""),
+        ]).lower()
+        if name == "nav" and ("pag" in label or label.strip() in ("", "pagination")):
+            return True
+        if any(hint in label for hint in PAGINATION_HINTS):
+            return True
+        node = node.parent
+    return False
+
+
+def _usable(href: str, base: str) -> str | None:
+    """Absolute URL when the link can be the next page of this listing, else None."""
+    href = (href or "").strip()
+    if not href or href.startswith("#") or href.lower().startswith(("javascript:", "mailto:", "tel:")):
+        return None
+    target = urllib.parse.urljoin(base, href)
+    parts, home = urllib.parse.urlsplit(target), urllib.parse.urlsplit(base)
+    if parts.scheme not in ("http", "https") or parts.netloc != home.netloc:
+        return None
+    if target.split("#")[0] == base.split("#")[0]:
+        return None
+    return target
 
 
 def next_page(html: str, base: str) -> str | None:
-    """The next page of a listing: rel=next first, then a link that says so, then the next number."""
-    from bs4 import BeautifulSoup
-    import urllib.parse as up
+    """The next page of a listing, or None when the page does not really say what it is.
 
+    rel=next first; then a link inside a pagination container whose number actually
+    moves forward. A footer or legal link is never taken for the next page.
+    """
     try:
         soup = BeautifulSoup(html, "lxml")
     except Exception:
         return None
 
-    def absolute(href: str) -> str:
-        return up.urljoin(base, href or "")
+    here = _page_number(base) or 1
 
-    for tag, attr in (("a", "href"), ("link", "href")):
+    def forward(target: str, text: str) -> bool:
+        if _looks_junk(text, target):
+            return False
+        number = _page_number(target)
+        return number is not None and number > here
+
+    # 1) rel="next" is the page saying so itself.
+    for tag in ("a", "link", "area"):
         for el in soup.find_all(tag):
             rel = " ".join(el.get("rel") or []).lower()
-            if "next" in rel and el.get(attr):
-                return absolute(el.get(attr))
+            if "next" in rel:
+                target = _usable(el.get("href"), base)
+                if target and not _looks_junk(el.get_text(" ", strip=True), target):
+                    return target
+
+    # 2) only links the page itself marks as pagination.
+    numbered, labelled = [], []
     for el in soup.find_all("a", href=True):
-        label = (el.get_text(" ", strip=True) or "").lower()
-        marks = " ".join([label, str(el.get("aria-label") or "").lower(),
+        if not _in_pagination(el):
+            continue
+        target = _usable(el.get("href"), base)
+        if not target:
+            continue
+        text = (el.get_text(" ", strip=True) or "").strip()
+        marks = " ".join([text.lower(), str(el.get("aria-label") or "").lower(),
                           " ".join(el.get("class") or []).lower()])
-        if any(word == label or word in marks for word in NEXT_TEXT):
-            href = el["href"]
-            if href and not href.startswith("#") and not href.lower().startswith("javascript"):
-                return absolute(href)
-    current = soup.find(attrs={"aria-current": True})
-    if current is not None and current.get_text(strip=True).isdigit():
-        want = str(int(current.get_text(strip=True)) + 1)
-        for el in soup.find_all("a", href=True):
-            if el.get_text(strip=True) == want:
-                return absolute(el["href"])
+        if any(word in marks for word in NEXT_TEXT) and not _looks_junk(text, target):
+            labelled.append(target)
+            continue
+        if forward(target, text):
+            number = _page_number(target)
+            numbered.append((number, target))
+
+    if numbered:
+        wanted = here + 1
+        for number, target in numbered:
+            if number == wanted:
+                return target
+        numbered.sort(key=lambda pair: pair[0])
+        return numbered[0][1]
+
+    # 3) a "next" word inside the pagination block is enough on its own.
+    for target in labelled:
+        if not _looks_junk("", target):
+            return target
     return None

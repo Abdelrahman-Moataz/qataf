@@ -130,3 +130,9 @@ Firecrawl runs **keyless**: no account, no key, no card. Its free tier is capped
 `USE_FIRECRAWL=0` switches the third try off. `/api/health` reports `firecrawl` and `firecrawl_note`.
 
 Measured on the sites that failed with the first two: jumia.com.eg 0 rows (403 to both) → 119 rows with prices in 7 s; producthunt.com 0 rows (403 to both) → 21 rows. Sites whose robots.txt says no are still refused before any of the three is asked.
+
+## Which page comes next
+
+`paginate` follows only what the page itself calls pagination, in this order: `rel="next"`; then a link inside a pagination block (`nav` labelled pagination, or a block whose class or id says pager/pagination/page-numbers); and the link has to move the page number forward, either in the path (`/page-2`, `/p3`) or in a query parameter (`?page=2`). A link whose text or path says privacy, terms, about, contact, login, help, cookie, legal, sitemap and the like is never followed, and neither is another host. When nothing qualifies, the run stops after the first page and says so instead of guessing.
+
+That is why jumia.com.eg stops at one page: its listing has no pagination at all, only a footer, and `?page=2` returns the same rows. Books to Scrape still walks `/catalogue/page-2.html`, `/catalogue/page-3.html`.
