@@ -80,8 +80,11 @@
   @media (max-width:640px){
     body{padding:16px 10px 40px}
     h1{font-size:18px}
-    .opts{gap:10px;font-size:12.5px}
-    .opts input[type=text]{width:130px}
+    /* The columns field carries a comma-separated list; at 130px it cut the
+       placeholder off at "name, address, pho". Give it a row of its own. */
+    .opts{gap:10px 14px;font-size:12.5px}
+    .opts label:first-child{flex:1 1 100%}
+    .opts input[type=text]{width:100%}
     .tablewrap{max-height:52vh}
   }
 </style>
