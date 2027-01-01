@@ -83,6 +83,20 @@
   td a{color:#7cc4ff;text-decoration:none}
   .thumb{width:34px;height:34px;border-radius:7px;object-fit:cover;background:#16202e;display:block}
   .empty{color:var(--muted);text-align:center;padding:26px;font-size:13px}
+  .saved{display:flex;flex-direction:column;gap:8px;margin-top:12px}
+  .srow{display:flex;align-items:center;gap:10px;flex-wrap:wrap;border:1px solid var(--line);border-radius:10px;padding:10px 12px;background:#0b1219}
+  .srow .q{font-size:13.5px}
+  .srow .smeta{color:var(--muted);font-size:11.5px;margin-left:auto}
+  .srow button{padding:8px 12px;font-size:12.5px}
+  .learnbox{margin-top:12px}
+  .lrow{display:flex;gap:10px;align-items:center;padding:6px 0;border-bottom:1px solid #141d29}
+  .lrow .lkey{width:130px;background:#0a1017;border:1px solid var(--line2);border-radius:8px;padding:8px 10px;color:var(--text);font-family:inherit;font-size:12.5px}
+  .lrow .lkind{background:#0a1017;border:1px solid var(--line2);border-radius:8px;padding:8px;color:var(--text);font-family:inherit;font-size:12px}
+  .lrow .lsample{color:var(--muted);font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .diff{flex-basis:100%;font-size:12.5px;color:var(--muted);line-height:1.7}
+  .diff b{color:var(--accent)}
+  .diff .gone{color:#f87171}
+  .card select{background:#0a1017;color:var(--text);border:1px solid var(--line2);border-radius:10px;padding:11px 10px;font-family:inherit;font-size:13px}
   .history{margin-top:26px}
   .history h2{font-size:14px;color:var(--muted);font-weight:600;margin:0 0 10px}
   .hitem{display:flex;justify-content:space-between;gap:12px;padding:10px 12px;border:1px solid var(--line);
@@ -132,6 +146,9 @@
     <div class="opts">
       <label>Columns you want <input id="fields" type="text" placeholder="name, address, phone" /></label>
       <label>Pages <input id="pages" type="number" min="1" max="10" value="4" /></label>
+      <label>Follow pages <input id="paginate" type="checkbox" checked /></label>
+      <label>Open each item <input id="detail" type="checkbox" /> <input id="dlimit" type="number" min="1" max="20" value="8" /></label>
+      <label>Signed-in pages <input id="signedin" type="checkbox" /></label>
       <label>Thumbnails in Excel <input id="thumbs" type="checkbox" /></label>
       <label>Model
         <select id="llm">
@@ -148,6 +165,34 @@
     </div>
   </section>
 
+  <section class="card" style="margin-top:16px">
+    <div class="row" style="align-items:center">
+      <div class="inputwrap" style="flex:1 1 340px">
+        <input id="sq" type="text" placeholder="restaurants in Cairo" />
+      </div>
+      <select id="scad">
+        <option value="hourly">hourly</option>
+        <option value="daily" selected>daily</option>
+        <option value="weekly">weekly</option>
+      </select>
+      <button class="ghost" id="sadd">Save a scheduled run</button>
+    </div>
+    <div class="hint">A scheduled run keeps its last result and reports only what is new since then: new rows, gone rows, changed values. On the local copy it fires by itself; on this hosted page it runs when the page is open or when you press Run now.</div>
+    <div id="slist"></div>
+  </section>
+
+  <section class="card" style="margin-top:16px">
+    <div class="row" style="align-items:center">
+      <div class="inputwrap" style="flex:1 1 340px">
+        <input id="lu" type="text" placeholder="https://books.toscrape.com/" />
+      </div>
+      <button class="ghost" id="lread">Learn this page</button>
+    </div>
+    <div class="hint">Read a page once and keep the fields you want as a recipe for that site. Every later run of the site uses it exactly instead of guessing, and says so when the page stops matching.</div>
+    <div id="lbox"></div>
+    <div id="rlist"></div>
+  </section>
+
   <section class="result" id="result">
     <div class="resulthead">
       <div>
@@ -157,9 +202,17 @@
       <div class="row">
         <button class="ghost" id="again">Run again</button>
         <button class="ghost" id="zip">Download images (zip)</button>
+        <button class="ghost" id="sheets">Copy for Google Sheets</button>
         <button class="primary" id="dl">Download Excel</button>
       </div>
     </div>
+    <div class="row" style="align-items:center;margin:4px 0 10px">
+      <span class="hint" style="margin:0">Compare with</span>
+      <select id="cmpSel"></select>
+      <button class="ghost" id="cmpBtn">Compare</button>
+      <button class="ghost" id="cmpDl">Download the changes</button>
+    </div>
+    <div class="diff" id="cmpBox"></div>
     <div class="cols" id="colChips"></div>
     <div class="tablewrap"><table id="tbl"><thead></thead><tbody></tbody></table></div>
     <div class="hint">Cells are editable: click any cell and type. The download takes your last edit.</div>
@@ -230,7 +283,11 @@ async function start(){
     const r = await fetch("/api/run", {
       method:"POST", headers:{"content-type":"application/json"},
       body: JSON.stringify({ input, fields, max_pages: parseInt($("pages").value||"4",10),
-                             use_llm: $("llm").value === "1" })
+                             use_llm: $("llm").value === "1",
+                             paginate: $("paginate").checked,
+                             detail: $("detail").checked,
+                             detail_limit: parseInt($("dlimit").value||"8",10),
+                             signed_in: $("signedin").checked })
     });
     if(!r.ok){ const t = await r.text(); throw new Error(t); }
     const d = await r.json();
@@ -251,7 +308,11 @@ async function runSync(input, fields){
     const r = await fetch("/api/run-sync", {
       method:"POST", headers:{"content-type":"application/json"},
       body: JSON.stringify({ input, fields, max_pages: parseInt($("pages").value||"4",10),
-                             use_llm: $("llm").value === "1" })
+                             use_llm: $("llm").value === "1",
+                             paginate: $("paginate").checked,
+                             detail: $("detail").checked,
+                             detail_limit: parseInt($("dlimit").value||"8",10),
+                             signed_in: $("signedin").checked })
     });
     const d = await r.json();
     clearInterval(tick);
@@ -285,6 +346,65 @@ function poll(){
   }, 1200);
 }
 
+function rememberRun(query, rows){
+  try{
+    const key = "qataf_runs_" + query;
+    const all = JSON.parse(localStorage.getItem(key) || "[]");
+    all.unshift({ at: new Date().toISOString().slice(0,16).replace("T"," "), rows });
+    localStorage.setItem(key, JSON.stringify(all.slice(0,5)));
+  }catch(e){}
+}
+
+function fillCompare(query){
+  try{
+    const all = JSON.parse(localStorage.getItem("qataf_runs_" + query) || "[]");
+    const sel = $("cmpSel");
+    sel.innerHTML = all.slice(1).map((r,i)=>'<option value="'+(i+1)+'">'+esc(r.at)+' · '+r.rows.length+' rows</option>').join("");
+    if(!all.slice(1).length) sel.innerHTML = '<option value="">no earlier run of this query</option>';
+  }catch(e){}
+}
+
+$("cmpBtn").addEventListener("click", async ()=>{
+  const idx = parseInt($("cmpSel").value||"0",10);
+  if(!idx){ toast("No earlier run of this query yet"); return; }
+  const all = JSON.parse(localStorage.getItem("qataf_runs_" + state.query) || "[]");
+  const prev = all[idx] ? all[idx].rows : [];
+  const r = await fetch("/api/compare", { method:"POST", headers:{"content-type":"application/json"},
+    body: JSON.stringify({ previous: prev, current: state.rows }) });
+  const diff = await r.json();
+  state.diff = diff;
+  renderDiff($("cmpBox"), diff);
+});
+
+$("cmpDl").addEventListener("click", async ()=>{
+  const diff = state.diff;
+  if(!diff){ toast("Press Compare first"); return; }
+  const keys = new Set((diff.changed||[]).map(c=>c.key));
+  const rows = (diff.added||[]).map(r=>({ ...r, change: "new" }))
+    .concat(state.rows.filter(r=>keys.has(String(r.link||r.name||""))).map(r=>({ ...r, change: "changed" })));
+  if(!rows.length){ toast("Nothing changed, so there is nothing to download"); return; }
+  const cols = ["change"].concat(state.columns);
+  const r = await fetch("/api/export", { method:"POST", headers:{"content-type":"application/json"},
+    body: JSON.stringify({ query: state.query + " changes", columns: cols, rows, thumbnails: $("thumbs").checked }) });
+  const blob = await r.blob();
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a"); a.href = url; a.download = "qataf-changes.xlsx";
+  document.body.appendChild(a); a.click(); a.remove(); setTimeout(()=>URL.revokeObjectURL(url), 4000);
+});
+
+$("sheets").addEventListener("click", async ()=>{
+  if(!state.rows.length){ toast("No rows"); return; }
+  const cols = state.columns.filter(c=>!state.hidden.has(c));
+  const tsv = [cols.join("\t")].concat(state.rows.map(r=>cols.map(c=>String(r[c]==null?"":r[c]).replace(/\t/g," ")).join("\t"))).join("\n");
+  try{
+    await navigator.clipboard.writeText(tsv);
+    window.open("https://sheets.new", "_blank");
+    toast("Copied. In the new sheet press Ctrl+V (Cmd+V on a Mac) in cell A1");
+  }catch(err){
+    toast("The browser would not let me copy. Use Download Excel instead");
+  }
+});
+
 function finish(d){
   $("go").disabled = false;
   state.rows = d.rows || [];
@@ -295,6 +415,10 @@ function finish(d){
   renderCols();
   renderTable();
   $("result").classList.add("show");
+  rememberRun(state.query, state.rows);
+  fillCompare(state.query);
+  state.diff = null;
+  $("cmpBox").innerHTML = "";
   loadHistory();
   if(!state.rows.length) toast("No rows on this page, try a listing link or a broader phrase");
 }
@@ -380,6 +504,208 @@ $("zip").addEventListener("click", async ()=>{
   finally{ $("zip").disabled = false; }
 });
 
+function fmtMins(m){
+  if(m <= 0) return "due now";
+  if(m < 60) return m + " min";
+  const h = Math.round(m/60);
+  return h < 48 ? h + " h" : Math.round(h/24) + " days";
+}
+
+function renderDiff(box, diff){
+  if(!diff){ box.innerHTML = "No run yet, so nothing to compare."; return; }
+  if(diff.first_run){
+    box.innerHTML = "First run: <b>" + (diff.counts?.total || 0) + "</b> rows stored. The next run tells you what changed.";
+    return;
+  }
+  const c = diff.counts || {};
+  let html = "New: <b>" + (c.added||0) + "</b> · Gone: <span class='gone'>" + (c.removed||0) + "</span> · Changed: <b>" + (c.changed||0) + "</b> · Total now: " + (c.total||0) + " (was " + (c.previous||0) + ")";
+  const lines = [];
+  (diff.added||[]).slice(0,4).forEach(r=>lines.push("+ " + esc(String(r.name || r.link || "row")).slice(0,60)));
+  (diff.removed||[]).slice(0,4).forEach(r=>lines.push("<span class='gone'>- " + esc(String(r.name || r.link || "row")).slice(0,60) + "</span>"));
+  (diff.changed||[]).slice(0,4).forEach(r=>{
+    const f = (r.fields||[])[0];
+    if(f) lines.push("~ " + esc(String(r.key)).slice(0,40) + ": " + esc(f.field) + " " + esc(String(f.from).slice(0,20)) + " → " + esc(String(f.to).slice(0,20)));
+  });
+  box.innerHTML = html + (lines.length ? "<br>" + lines.join("<br>") : "");
+}
+
+async function loadSaved(){
+  try{
+    const r = await fetch("/api/saved"); const d = await r.json();
+    const items = d.saved || [];
+    const box = $("slist");
+    if(!items.length){ box.innerHTML = '<div class="hint">No scheduled runs yet.</div>'; return; }
+    box.innerHTML = '<div class="saved">' + items.map(x =>
+      '<div class="srow" data-id="' + x.id + '">'
+      + '<span class="q">' + esc(x.query) + '</span>'
+      + '<span class="smeta">' + esc(x.cadence) + ' · ' + (x.last_run ? ('last run ' + esc(x.last_run) + ' · ' + x.last_count + ' rows') : 'never run') + ' · ' + fmtMins(x.due_in_minutes) + '</span>'
+      + '<button class="ghost" data-act="run">Run now</button>'
+      + '<button class="ghost" data-act="diff">What changed</button>'
+      + '<button class="ghost" data-act="del">Delete</button>'
+      + '<div class="diff"></div>'
+      + '</div>').join("") + '</div>';
+  }catch(e){ /* leave the list alone */ }
+}
+
+$("sadd").addEventListener("click", async ()=>{
+  const query = ($("sq").value || $("q").value || "").trim();
+  if(!query){ toast("Type the query you want to save"); return; }
+  try{
+    const r = await fetch("/api/saved", { method:"POST", headers:{"content-type":"application/json"},
+      body: JSON.stringify({ query, cadence: $("scad").value, max_pages: parseInt($("pages").value||"4",10),
+                             use_llm: $("llm").value === "1" }) });
+    const d = await r.json();
+    if(!r.ok) throw new Error(d.detail || "could not save");
+    toast("Saved: " + d.query + " (" + d.cadence + ")");
+    $("sq").value = "";
+    loadSaved();
+loadRecipes();
+  }catch(err){ toast("Could not save: " + String(err.message).slice(0,120)); }
+});
+
+$("slist").addEventListener("click", async (e)=>{
+  const btn = e.target.closest("button[data-act]");
+  if(!btn) return;
+  const row = btn.closest(".srow");
+  const id = row.dataset.id;
+  const diffBox = row.querySelector(".diff");
+  const act = btn.dataset.act;
+  if(act === "del"){
+    await fetch("/api/saved/" + id, { method:"DELETE" });
+    toast("Deleted");
+    loadSaved();
+loadRecipes();
+    return;
+  }
+  if(act === "diff"){
+    const r = await fetch("/api/saved/" + id + "/diff");
+    const d = await r.json();
+    renderDiff(diffBox, d.diff);
+    return;
+  }
+  btn.disabled = true;
+  diffBox.innerHTML = "Running…";
+  try{
+    const r = await fetch("/api/saved/" + id + "/run", { method:"POST" });
+    const d = await r.json();
+    if(d.status !== "done") throw new Error(d.error || "run failed");
+    finish(d);
+    renderDiff(diffBox, d.diff);
+    loadSaved();
+loadRecipes();
+  }catch(err){ diffBox.innerHTML = "Run failed: " + esc(String(err.message).slice(0,140)); }
+  finally{ btn.disabled = false; }
+});
+
+let learnState = {url:"", fields:{}, container:"", domain:""};
+
+function renderLearn(d){
+  learnState = {url: d.url, container: d.container, domain: d.domain, fields: {}};
+  if(!d.items){
+    $("lbox").innerHTML = '<div class="hint">' + esc(d.note || "Nothing that repeats on this page.") + '</div>';
+    return;
+  }
+  const rows = (d.fields || []).map((f, i) => {
+    learnState.fields[f.key] = { selector: f.selector, kind: f.kind };
+    return '<div class="lrow" data-key="' + esc(f.key) + '">'
+      + '<input class="lkey" value="' + esc(f.key) + '" />'
+      + '<select class="lkind"><option value="text"' + (f.kind === "text" ? " selected" : "") + '>text</option>'
+      + '<option value="attr:href"' + (f.kind === "attr:href" ? " selected" : "") + '>link</option>'
+      + '<option value="attr:src"' + (f.kind === "attr:src" ? " selected" : "") + '>image</option></select>'
+      + '<span class="lsample">' + esc(String(f.sample).slice(0, 70)) + '</span></div>';
+  }).join("");
+  const alts = (d.alternatives || []).map(a => '<option value="' + esc(a.selector) + '">' + a.count + ' items</option>').join("");
+  $("lbox").innerHTML = '<div class="learnbox">'
+    + '<div class="hint">' + d.items + ' items repeat on this page. Rename a field, drop a kind, then preview.</div>'
+    + rows
+    + '<div class="row" style="margin-top:10px;align-items:center">'
+    + '<input id="lname" type="text" placeholder="recipe name, e.g. books listing" style="flex:1 1 220px;background:#0a1017;border:1px solid var(--line2);border-radius:10px;padding:10px 12px;color:var(--text)" />'
+    + (alts ? '<select id="lalt"><option value="">another block…</option>' + alts + '</select>' : '')
+    + '<button class="ghost" id="lpreview">Preview</button>'
+    + '<button class="primary" id="lsave">Save recipe for ' + esc(d.domain) + '</button>'
+    + '</div><div id="lprev"></div></div>';
+  $("lpreview").addEventListener("click", previewRecipe);
+  $("lsave").addEventListener("click", saveRecipe);
+  if($("lalt")) $("lalt").addEventListener("change", async (e)=>{
+    const sel = e.target.value;
+    if(!sel) return;
+    const fields = Object.fromEntries(Object.entries(learnState.fields).map(([k,v])=>[k, v.selector]));
+    const r = await fetch("/api/learn/preview", { method:"POST", headers:{"content-type":"application/json"},
+      body: JSON.stringify({ url: learnState.url, fields: { __container: sel } }) });
+    const d2 = await r.json();
+    if(d2.total){ learnState.container = sel; toast("That block has " + d2.total + " items"); }
+    else toast("That block matches nothing");
+  });
+}
+
+function learnFields(){
+  const out = { __container: learnState.container };
+  document.querySelectorAll(".lrow").forEach(row=>{
+    const key = row.querySelector(".lkey").value.trim();
+    const kind = row.querySelector(".lkind").value;
+    const orig = learnState.fields[row.dataset.key];
+    if(key && orig) out[key] = { selector: orig.selector, kind };
+  });
+  return out;
+}
+
+async function previewRecipe(){
+  const r = await fetch("/api/learn/preview", { method:"POST", headers:{"content-type":"application/json"},
+    body: JSON.stringify({ url: learnState.url, fields: learnFields() }) });
+  const d = await r.json();
+  if(!d.total){ $("lprev").innerHTML = '<div class="hint">' + esc(d.note || "Nothing matched.") + '</div>'; return; }
+  const cols = d.columns || [];
+  $("lprev").innerHTML = '<div class="hint">' + d.total + ' rows with this recipe. First ' + d.rows.length + ':</div>'
+    + '<div class="tablewrap" style="max-height:220px"><table><thead><tr>' + cols.map(c=>'<th>'+esc(c)+'</th>').join("")
+    + '</tr></thead><tbody>' + d.rows.map(row=>'<tr>' + cols.map(c=>'<td>'+esc(String(row[c]||"").slice(0,60))+'</td>').join("") + '</tr>').join("")
+    + '</tbody></table></div>';
+}
+
+async function saveRecipe(){
+  const name = ($("lname").value || "").trim() || learnState.domain;
+  const r = await fetch("/api/recipes", { method:"POST", headers:{"content-type":"application/json"},
+    body: JSON.stringify({ url: learnState.url, name, fields: learnFields() }) });
+  const d = await r.json();
+  if(!r.ok){ toast("Could not save: " + (d.detail || "error")); return; }
+  toast("Recipe saved for " + d.domain);
+  loadRecipes();
+}
+
+$("lread").addEventListener("click", async ()=>{
+  const url = ($("lu").value || "").trim();
+  if(!url){ toast("Paste the page you want to learn"); return; }
+  $("lbox").innerHTML = '<div class="hint">Reading the page…</div>';
+  try{
+    const r = await fetch("/api/learn/read", { method:"POST", headers:{"content-type":"application/json"},
+      body: JSON.stringify({ url }) });
+    const d = await r.json();
+    if(!r.ok) throw new Error(d.detail || "could not read");
+    renderLearn(d);
+  }catch(err){ $("lbox").innerHTML = '<div class="hint">' + esc(String(err.message).slice(0,140)) + '</div>'; }
+});
+
+async function loadRecipes(){
+  try{
+    const r = await fetch("/api/recipes"); const d = await r.json();
+    const items = d.recipes || [];
+    if(!items.length){ $("rlist").innerHTML = ""; return; }
+    $("rlist").innerHTML = '<div class="saved">' + items.map(x =>
+      '<div class="srow" data-id="' + x.id + '"><span class="q">' + esc(x.name) + '</span>'
+      + '<span class="smeta">' + esc(x.domain) + ' · ' + Object.keys(x.fields).filter(k=>!k.startsWith("__")).length + ' fields · '
+      + (x.last_used ? ('used ' + esc(x.last_used) + ' · ' + x.runs + ' runs') : 'not used yet') + '</span>'
+      + '<button class="ghost" data-act="del">Delete</button></div>').join("") + '</div>';
+  }catch(e){}
+}
+
+$("rlist").addEventListener("click", async (e)=>{
+  const btn = e.target.closest("button[data-act=del]");
+  if(!btn) return;
+  const id = btn.closest(".srow").dataset.id;
+  await fetch("/api/recipes/" + id, { method:"DELETE" });
+  toast("Recipe deleted");
+  loadRecipes();
+});
+
 async function loadHistory(){
   try{
     const r = await fetch("/api/history"); const d = await r.json();
@@ -394,6 +720,8 @@ async function loadHistory(){
 
 health();
 loadHistory();
+loadSaved();
+loadRecipes();
 
 // ?job=<id> reopens a finished run (also handy for sharing a screenshot of one)
 const params = new URLSearchParams(location.search);

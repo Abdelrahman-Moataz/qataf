@@ -17,7 +17,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from qataf import export, fetch, llm, paths, pipeline, store
+from qataf import export, fetch, learn, llm, paths, pipeline, recipes, saved, store
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
 DATA = paths.data_dir(ROOT)
@@ -46,6 +46,10 @@ class RunRequest(BaseModel):
     use_llm: bool = True
     render_js: bool = True
     thumbnails: bool = False
+    paginate: bool = True
+    detail: bool = False
+    detail_limit: int = 12
+    signed_in: bool = False
 
 
 class ExportRequest(BaseModel):
@@ -53,6 +57,41 @@ class ExportRequest(BaseModel):
     columns: list[str]
     rows: list[dict]
     thumbnails: bool = False
+
+
+class SavedRequest(BaseModel):
+    query: str
+    cadence: str = "daily"
+    fields: list[str] | None = None
+    max_pages: int = 4
+    use_llm: bool = True
+    render_js: bool = True
+
+
+class SavedPatch(BaseModel):
+    query: str | None = None
+    cadence: str | None = None
+
+
+class LearnRequest(BaseModel):
+    url: str
+
+
+class RecipeRequest(BaseModel):
+    url: str = ""
+    domain: str = ""
+    name: str = ""
+    fields: dict
+
+
+class PreviewRequest(BaseModel):
+    url: str
+    fields: dict
+
+
+class CompareRequest(BaseModel):
+    previous: list[dict]
+    current: list[dict]
 
 
 class ZipRequest(BaseModel):
@@ -125,6 +164,8 @@ def run_sync_endpoint(req: RunRequest):
             req.input, req.fields or None, max_pages=min(req.max_pages, 4),
             use_llm=req.use_llm, render_js=req.render_js,
             log=lambda m: lines.append(m), thumbnails=req.thumbnails,
+            paginate=req.paginate, detail=req.detail,
+            detail_limit=min(req.detail_limit, 20), signed_in=req.signed_in,
         )
     except Exception as exc:  # noqa: BLE001
         traceback.print_exc()
@@ -190,6 +231,157 @@ def export_edited(req: ExportRequest):
     # the bytes go back in this same response: no second request, no shared disk
     return FileResponse(path, filename=os.path.basename(path),
                         media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+
+
+@app.on_event("startup")
+def _start_scheduler() -> None:
+    """On his own machine the saved runs fire by themselves; a serverless host stops the process."""
+    if not os.environ.get("VERCEL"):
+        from qataf import scheduler
+        scheduler.start()
+
+
+@app.post("/api/learn/read")
+def learn_read(req: LearnRequest):
+    """Fetch the page once and say what it would pull, so he can mark it by hand."""
+    import httpx
+
+    url = req.url.strip()
+    if not url.startswith("http"):
+        url = "https://" + url
+    try:
+        resp = httpx.get(url, follow_redirects=True, timeout=25,
+                         headers={"User-Agent": "Qataf/1.0 (+open source scraper)"})
+        html = resp.text
+    except Exception as exc:  # noqa: BLE001
+        raise HTTPException(400, f"Could not open that page: {type(exc).__name__}") from exc
+    if resp.status_code != 200 or not html:
+        raise HTTPException(400, f"The page answered {resp.status_code}")
+    out = learn.read(html, url)
+    out["domain"] = recipes.domain_of(url)
+    out["existing"] = bool(recipes.for_domain(url))
+    return out
+
+
+@app.post("/api/learn/preview")
+def learn_preview(req: PreviewRequest):
+    import httpx
+
+    url = req.url.strip()
+    if not url.startswith("http"):
+        url = "https://" + url
+    try:
+        resp = httpx.get(url, follow_redirects=True, timeout=25,
+                         headers={"User-Agent": "Qataf/1.0 (+open source scraper)"})
+        html = resp.text
+    except Exception as exc:  # noqa: BLE001
+        raise HTTPException(400, f"Could not open that page: {type(exc).__name__}") from exc
+    rows = learn.extract(html, url, req.fields)
+    if not rows:
+        return {"rows": [], "total": 0,
+                "note": "That recipe matches nothing on this page. Nothing was saved."}
+    return {"rows": rows[:6], "total": len(rows), "columns": list(rows[0].keys())}
+
+
+@app.get("/api/recipes")
+def recipes_list():
+    return {"recipes": recipes.all_recipes()}
+
+
+@app.post("/api/recipes")
+def recipes_save(req: RecipeRequest):
+    if not req.fields:
+        raise HTTPException(400, "Mark at least one field first")
+    domain = recipes.domain_of(req.url) or req.domain.strip().lower()
+    if not domain:
+        raise HTTPException(400, "Which site is this recipe for?")
+    item = recipes.save(domain, req.name or domain, req.fields)
+    return item
+
+
+@app.patch("/api/recipes/{recipe_id}")
+def recipes_patch(recipe_id: str, req: RecipeRequest):
+    item = recipes.update(recipe_id, req.name or None, req.fields or None)
+    if not item:
+        raise HTTPException(404, "No such recipe")
+    return item
+
+
+@app.delete("/api/recipes/{recipe_id}")
+def recipes_delete(recipe_id: str):
+    if not recipes.delete(recipe_id):
+        raise HTTPException(404, "No such recipe")
+    return {"deleted": True}
+
+
+@app.get("/api/saved")
+def saved_list():
+    return {"saved": saved.all_saved(), "scheduler": not bool(os.environ.get("VERCEL"))}
+
+
+@app.post("/api/saved")
+def saved_create(req: SavedRequest):
+    if not req.query.strip():
+        raise HTTPException(400, "Type the query you want to save")
+    item = saved.create(req.query, req.cadence, req.fields or [],
+                        {"max_pages": req.max_pages, "use_llm": req.use_llm, "render_js": req.render_js})
+    item.pop("snapshot", None)
+    return item
+
+
+@app.patch("/api/saved/{saved_id}")
+def saved_patch(saved_id: str, req: SavedPatch):
+    item = saved.update(saved_id, req.query, req.cadence)
+    if not item:
+        raise HTTPException(404, "No such saved run")
+    item.pop("snapshot", None)
+    return item
+
+
+@app.delete("/api/saved/{saved_id}")
+def saved_delete(saved_id: str):
+    if not saved.delete(saved_id):
+        raise HTTPException(404, "No such saved run")
+    return {"deleted": True}
+
+
+@app.get("/api/saved/{saved_id}/diff")
+def saved_diff(saved_id: str):
+    item = saved.get(saved_id)
+    if not item:
+        raise HTTPException(404, "No such saved run")
+    return {"saved": {k: v for k, v in item.items() if k != "snapshot"}, "diff": saved.last_diff(saved_id)}
+
+
+@app.post("/api/saved/{saved_id}/run")
+def saved_run(saved_id: str):
+    item = saved.get(saved_id)
+    if not item:
+        raise HTTPException(404, "No such saved run")
+    options = item.get("options") or {}
+    lines: list[str] = []
+    try:
+        result = pipeline.run_sync(
+            item["query"], item.get("fields") or None,
+            max_pages=int(options.get("max_pages", 4)),
+            use_llm=bool(options.get("use_llm", True)),
+            render_js=bool(options.get("render_js", True)),
+            log=lines.append,
+        )
+    except Exception as exc:  # noqa: BLE001
+        traceback.print_exc()
+        return JSONResponse({"status": "error", "error": f"{type(exc).__name__}: {exc}", "log": lines},
+                            status_code=200)
+    change = saved.record_run(saved_id, result["rows"])
+    return {"status": "done", "rows": result["rows"], "columns": result["columns"],
+            "sources": result["sources"], "seconds": result["seconds"],
+            "diff": change, "log": lines}
+
+
+@app.post("/api/compare")
+def compare_runs(req: CompareRequest):
+    """Any two runs of the same query: new rows, gone rows, changed values."""
+    return saved.compare(req.previous, req.current)
 
 
 @app.post("/api/zip")

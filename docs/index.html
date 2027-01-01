@@ -118,6 +118,7 @@
     <div class="opts">
       <label>Columns <input id="fields" type="text" placeholder="name, address, phone" /></label>
       <label>Pages <input id="pages" type="number" min="1" max="6" value="2" /></label>
+      <label>Follow pages <input id="paginate" type="checkbox" checked /></label>
       <label>Thumbnails in Excel <input id="thumbs" type="checkbox" /></label>
     </div>
     <div class="hint">
@@ -138,9 +139,16 @@
       <div class="row">
         <button class="ghost" id="again">Run again</button>
         <button class="ghost" id="zip">Download images (zip)</button>
+        <button class="ghost" id="sheets">Copy for Google Sheets</button>
         <button class="primary" id="dl">Download Excel</button>
       </div>
     </div>
+    <div class="row" style="align-items:center;margin:4px 0 10px">
+      <span class="hint" style="margin:0">Compare with</span>
+      <select id="cmpSel"></select>
+      <button class="ghost" id="cmpBtn">Compare</button>
+    </div>
+    <div class="diff" id="cmpBox"></div>
     <div class="cols" id="colChips"></div>
     <div class="tablewrap"><table id="tbl"><thead></thead><tbody></tbody></table></div>
     <div class="hint">Cells are editable: click any cell and type. The download takes your last edit.</div>
@@ -441,6 +449,64 @@ function orderCols(rows){
   return ordered.concat(present.filter(k=>!ordered.includes(k)));
 }
 
+function nextLink(body, base){
+  const md = body.match(/\[(?:next|next page|›|»|→|older)[^\]]*\]\((https?:[^)\s]+)\)/i);
+  if(md) return md[1];
+  const rel = body.match(/<a[^>]+rel=["']next["'][^>]*href=["']([^"']+)["']/i);
+  if(rel) try{ return new URL(rel[1], base).href; }catch(e){}
+  const any = body.match(/<a[^>]+href=["']([^"']+)["'][^>]*>\s*(?:next|next page|›|»|→)\s*</i);
+  if(any) try{ return new URL(any[1], base).href; }catch(e){}
+  return "";
+}
+
+function rememberRun(query, rows){
+  try{
+    const key = "qataf_runs_" + query;
+    const all = JSON.parse(localStorage.getItem(key) || "[]");
+    all.unshift({ at: new Date().toISOString().slice(0,16).replace("T"," "), rows });
+    localStorage.setItem(key, JSON.stringify(all.slice(0,5)));
+  }catch(e){}
+}
+
+function fillCompare(query){
+  try{
+    const all = JSON.parse(localStorage.getItem("qataf_runs_" + query) || "[]");
+    const sel = $("cmpSel");
+    sel.innerHTML = all.slice(1).map((r,i)=>'<option value="'+(i+1)+'">'+esc(r.at)+' · '+r.rows.length+' rows</option>').join("")
+      || '<option value="">no earlier run of this query</option>';
+  }catch(e){}
+}
+
+$("cmpBtn").addEventListener("click", async ()=>{
+  const idx = parseInt($("cmpSel").value||"0",10);
+  if(!idx){ toast("No earlier run of this query yet"); return; }
+  const all = JSON.parse(localStorage.getItem("qataf_runs_" + state.query) || "[]");
+  const prev = all[idx] ? all[idx].rows : [];
+  try{
+    const r = await fetch(API + "/api/compare", { method:"POST", headers:{"content-type":"application/json"},
+      body: JSON.stringify({ previous: prev, current: state.rows }) });
+    const d = await r.json();
+    const c = d.counts || {};
+    const lines = [];
+    (d.added||[]).slice(0,4).forEach(x=>lines.push("+ " + esc(String(x.name||x.link||"row")).slice(0,50)));
+    (d.removed||[]).slice(0,4).forEach(x=>lines.push("- " + esc(String(x.name||x.link||"row")).slice(0,50)));
+    (d.changed||[]).slice(0,4).forEach(x=>{ const f=(x.fields||[])[0]; if(f) lines.push("~ " + esc(String(x.key)).slice(0,30) + ": " + esc(f.field) + " " + esc(String(f.from).slice(0,14)) + " → " + esc(String(f.to).slice(0,14))); });
+    $("cmpBox").innerHTML = "New: <b>" + (c.added||0) + "</b> · Gone: " + (c.removed||0) + " · Changed: <b>" + (c.changed||0) + "</b>"
+      + (lines.length ? "<br>" + lines.join("<br>") : "");
+  }catch(err){ $("cmpBox").textContent = "Comparison needs the full version, which is offline right now"; }
+});
+
+$("sheets").addEventListener("click", async ()=>{
+  if(!state.rows.length){ toast("No rows"); return; }
+  const cols = state.columns.filter(c=>!state.hidden.has(c));
+  const tsv = [cols.join("\t")].concat(state.rows.map(r=>cols.map(c=>String(r[c]==null?"":r[c]).replace(/\t/g," ")).join("\t"))).join("\n");
+  try{
+    await navigator.clipboard.writeText(tsv);
+    window.open("https://sheets.new", "_blank");
+    toast("Copied. In the new sheet press Ctrl+V (Cmd+V on a Mac) in cell A1");
+  }catch(err){ toast("The browser would not let me copy. Use Download Excel instead"); }
+});
+
 async function run(){
   const input = $("q").value.trim();
   if(!input){ toast("Type a link or a phrase first"); return; }
@@ -454,8 +520,13 @@ async function run(){
     const lines = input.split("\n").map(s=>s.trim()).filter(Boolean);
     let rows = [], sources = [], how = "";
     if(lines.every(isUrl)){
-      for(const u of lines.slice(0,maxPages)){
-        const url = normUrl(u);
+      const queue = lines.slice(0, maxPages).map(normUrl);
+      const opened = new Set();
+      while(queue.length && opened.size < maxPages){
+        const url = queue.shift();
+        if(opened.has(url)) continue;
+        opened.add(url);
+        if(opened.size > 1) log("page " + opened.size + " of " + maxPages);
         log("→ " + url);
         const page = await fetchPage(url);
         if(!page){ log("  cannot open the page (the browser blocks it)"); continue; }
@@ -463,6 +534,10 @@ async function run(){
         log("  " + got.rows.length + " rows (" + got.how + ")");
         got.rows.forEach(r=>{ r.source_page = url; });
         rows = rows.concat(got.rows); sources.push(url); how = got.how;
+        if($("paginate").checked && opened.size < maxPages){
+          const nxt = nextLink(page.text, url);
+          if(nxt && !opened.has(nxt)){ log("  next page: " + nxt); queue.push(nxt); }
+        }
       }
     } else {
       const cat = detect(input);
@@ -493,6 +568,9 @@ async function run(){
     $("runMeta").textContent = sources.length + " sources · " + how + " · " + Math.round((Date.now()-started)/1000) + "s";
     renderCols(); renderTable();
     $("result").classList.add("show");
+    rememberRun(state.query, state.rows);
+    fillCompare(state.query);
+    $("cmpBox").innerHTML = "";
     if(!rows.length) toast("No rows, try a link to a page with a list");
   }catch(err){
     toast("Stopped: " + String(err.message||err).slice(0,120));

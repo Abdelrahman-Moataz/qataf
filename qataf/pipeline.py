@@ -9,9 +9,40 @@ import urllib.parse
 
 import httpx
 
-from . import paths, discover, export, fetch, llm, media, places
+from . import paths, discover, export, fetch, learn, llm, media, places, politeness, recipes
 from .extract import dedupe, extract, order_columns
 from .fetch import Fetcher
+
+
+async def _detail(rows: list[dict], say, limit: int = 12) -> list[dict]:
+    """Open each item's own page for the fields a listing never shows."""
+    done = 0
+    async with httpx.AsyncClient(follow_redirects=True, timeout=20,
+                                 headers={"User-Agent": "Qataf/1.0 (+open source scraper)"}) as client:
+        for row in rows:
+            if done >= limit:
+                break
+            link = str(row.get("link") or "")
+            if not link.startswith("http"):
+                continue
+            done += 1
+            say(f"  item {done}/{min(limit, len(rows))}: {link[:70]}")
+            try:
+                resp = await client.get(link)
+                html = resp.text if resp.status_code == 200 else ""
+            except Exception:
+                html = ""
+            if not html:
+                say("    could not open this item, left the row as it is")
+                continue
+            extra = learn.detail_fields(html, link)
+            for key, value in extra.items():
+                if key in ("image", "gallery", "video"):
+                    if not row.get(key) or row.get(key) in ("no image found", "no video found"):
+                        row[key] = value
+                elif not row.get(key):
+                    row[key] = value
+    return rows
 
 
 async def _enrich_media(rows: list[dict], say, limit: int = 20) -> list[dict]:
@@ -50,7 +81,8 @@ async def _enrich_media(rows: list[dict], say, limit: int = 20) -> list[dict]:
 
 async def run(query: str, fields: list[str] | None = None, max_pages: int = 5,
               use_llm: bool = True, render_js: bool = True, log=None,
-              thumbnails: bool = False) -> dict:
+              thumbnails: bool = False, paginate: bool = True, detail: bool = False,
+              detail_limit: int = 12, signed_in: bool = False) -> dict:
     def say(msg: str) -> None:
         if log:
             log(msg)
@@ -114,14 +146,54 @@ async def run(query: str, fields: list[str] | None = None, max_pages: int = 5,
                 if seeds:
                     say(f"Opening {len(seeds)} pages")
 
-        for seed in seeds:
+        queue = list(seeds)
+        opened: set[str] = set()
+        page_cap = max(1, max_pages)
+        while queue and len(opened) < page_cap:
+            seed = queue.pop(0)
             url = seed["url"]
+            if url in opened:
+                continue
+            opened.add(url)
+            if len(opened) > 1:
+                say(f"page {len(opened)} of {page_cap}")
             say(f"→ {url}")
+            allowed = politeness.robots(url)
+            if allowed is False:
+                say("  robots.txt says no for this page, so I did not open it")
+                strategies["robots-skip"] = strategies.get("robots-skip", 0) + 1
+                continue
             got = await fetcher.get(url)
+            if signed_in and not got["error"]:
+                reason = politeness.wall(got["html"], 200)
+                if reason:
+                    say(f"  {reason}: opening it in his own signed-in Chrome instead")
+                    dom = fetch.render(got["url"])
+                    if dom:
+                        got = {"url": got["url"], "html": dom, "error": ""}
+                        reason = politeness.wall(dom, 200)
+                    if reason:
+                        say(f"  stopped: {reason}. Not retrying this page.")
+                        strategies["wall"] = strategies.get("wall", 0) + 1
+                        continue
             if got["error"]:
                 say(f"  failed: {got['error']}")
                 continue
             sources.append(got["url"])
+            recipe = recipes.for_domain(got["url"])
+            if recipe:
+                recipe_rows = learn.extract(got["html"], got["url"], recipe["fields"])
+                if recipe_rows:
+                    recipes.touch(recipe["id"])
+                    strategies["recipe"] = strategies.get("recipe", 0) + 1
+                    say(f"  {len(recipe_rows)} rows from the saved recipe for {recipe['domain']}")
+                    for row in recipe_rows:
+                        row.setdefault("source_page", got["url"])
+                    rows.extend(recipe_rows)
+                    continue
+                strategies["recipe-miss"] = strategies.get("recipe-miss", 0) + 1
+                say(f"  the saved recipe for {recipe['domain']} matched nothing on this page: the page changed, so nothing was guessed")
+                continue
             page = extract(got["html"], got["url"])
             if len(page["rows"]) < 3 and render_js:
                 say("  the page builds itself with JavaScript, opening it in Chrome")
@@ -144,7 +216,14 @@ async def run(query: str, fields: list[str] | None = None, max_pages: int = 5,
             for row in page_rows:
                 row.setdefault("source_page", got["url"])
             rows.extend(page_rows)
+            if paginate and len(opened) < page_cap:
+                nxt = discover.next_page(got["html"], got["url"])
+                if nxt and nxt not in opened:
+                    say(f"  next page: {nxt}")
+                    queue.append({"url": nxt, "title": ""})
 
+        if detail and rows:
+            rows = await _detail(rows, say, detail_limit)
         rows = dedupe(rows)
         if rows and (seeds or strategies.get("web")):
             rows = await _enrich_media(rows, say)
@@ -186,5 +265,8 @@ async def run(query: str, fields: list[str] | None = None, max_pages: int = 5,
 
 
 def run_sync(query: str, fields=None, max_pages: int = 5, use_llm: bool = True,
-             render_js: bool = True, log=None, thumbnails: bool = False) -> dict:
-    return asyncio.run(run(query, fields, max_pages, use_llm, render_js, log, thumbnails))
+             render_js: bool = True, log=None, thumbnails: bool = False,
+             paginate: bool = True, detail: bool = False, detail_limit: int = 12,
+             signed_in: bool = False) -> dict:
+    return asyncio.run(run(query, fields, max_pages, use_llm, render_js, log, thumbnails,
+                           paginate, detail, detail_limit, signed_in))

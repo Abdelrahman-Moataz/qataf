@@ -166,3 +166,41 @@ async def search(fetcher: Fetcher, query: str, limit: int = 5) -> list[dict]:
         if len(clean) >= limit:
             break
     return clean
+
+
+NEXT_TEXT = ("next", "next page", "›", "»", "→", ">", "older", "more")
+
+
+def next_page(html: str, base: str) -> str | None:
+    """The next page of a listing: rel=next first, then a link that says so, then the next number."""
+    from bs4 import BeautifulSoup
+    import urllib.parse as up
+
+    try:
+        soup = BeautifulSoup(html, "lxml")
+    except Exception:
+        return None
+
+    def absolute(href: str) -> str:
+        return up.urljoin(base, href or "")
+
+    for tag, attr in (("a", "href"), ("link", "href")):
+        for el in soup.find_all(tag):
+            rel = " ".join(el.get("rel") or []).lower()
+            if "next" in rel and el.get(attr):
+                return absolute(el.get(attr))
+    for el in soup.find_all("a", href=True):
+        label = (el.get_text(" ", strip=True) or "").lower()
+        marks = " ".join([label, str(el.get("aria-label") or "").lower(),
+                          " ".join(el.get("class") or []).lower()])
+        if any(word == label or word in marks for word in NEXT_TEXT):
+            href = el["href"]
+            if href and not href.startswith("#") and not href.lower().startswith("javascript"):
+                return absolute(href)
+    current = soup.find(attrs={"aria-current": True})
+    if current is not None and current.get_text(strip=True).isdigit():
+        want = str(int(current.get_text(strip=True)) + 1)
+        for el in soup.find_all("a", href=True):
+            if el.get_text(strip=True) == want:
+                return absolute(el["href"])
+    return None
