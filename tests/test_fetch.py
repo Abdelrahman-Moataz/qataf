@@ -50,9 +50,18 @@ def test_scrapling_is_optional_and_says_so():
         assert "not available" in note
 
 
-def test_firecrawl_is_the_third_tier_and_can_be_switched_off(monkeypatch):
-    monkeypatch.setenv("USE_FIRECRAWL", "1")
-    assert fetch.firecrawl_note().startswith("Firecrawl")
-    monkeypatch.setenv("USE_FIRECRAWL", "0")
-    assert fetch.firecrawl_ready() is False
-    assert "off" in fetch.firecrawl_note()
+def test_firecrawl_is_the_third_tier_and_can_be_switched_off():
+    import os
+
+    before = os.environ.get("USE_FIRECRAWL")
+    try:
+        os.environ["USE_FIRECRAWL"] = "1"
+        assert fetch.firecrawl_note().startswith("Firecrawl")
+        os.environ["USE_FIRECRAWL"] = "0"
+        assert fetch.firecrawl_ready() is False
+        assert "off" in fetch.firecrawl_note()
+    finally:
+        if before is None:
+            os.environ.pop("USE_FIRECRAWL", None)
+        else:
+            os.environ["USE_FIRECRAWL"] = before

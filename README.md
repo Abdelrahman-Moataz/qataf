@@ -136,3 +136,12 @@ Measured on the sites that failed with the first two: jumia.com.eg 0 rows (403 t
 `paginate` follows only what the page itself calls pagination, in this order: `rel="next"`; then a link inside a pagination block (`nav` labelled pagination, or a block whose class or id says pager/pagination/page-numbers); and the link has to move the page number forward, either in the path (`/page-2`, `/p3`) or in a query parameter (`?page=2`). A link whose text or path says privacy, terms, about, contact, login, help, cookie, legal, sitemap and the like is never followed, and neither is another host. When nothing qualifies, the run stops after the first page and says so instead of guessing.
 
 That is why jumia.com.eg stops at one page: its listing has no pagination at all, only a footer, and `?page=2` returns the same rows. Books to Scrape still walks `/catalogue/page-2.html`, `/catalogue/page-3.html`.
+
+## Blank or "no image found"
+
+The two mean different things, and the table keeps them apart:
+
+- **blank**: the page has no image field at all (or no video field), so there was nothing to look for. A place row from OpenStreetMap has no picture field, so its Image cell is empty.
+- **no image found**: the source did offer an image field and it came back empty, or we opened the item's own page and it carried pictures that never resolved to a usable address. The same rule covers video.
+
+The row is what decides: a listing card with an `<img>` that has no usable address, a JSON-LD object with an `image` key that is empty, or a detail page with pictures but no usable one all say "no image found". A card with no picture at all stays blank. If the item's own page cannot be opened at all, the cell stays blank rather than claiming we looked.

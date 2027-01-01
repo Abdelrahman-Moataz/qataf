@@ -87,8 +87,10 @@ async def _enrich_media(rows: list[dict], say, limit: int = 20, fetcher=None,
             row["video"] = ", ".join(vids)
     media.say_missing(rows)
     if rows:
-        have = sum(1 for r in rows if r.get("image") != media.NO_IMAGE)
-        say(f"Media: {have} of {len(rows)} rows have an image, the rest say so")
+        have = sum(1 for r in rows if r.get("image") and r.get("image") != media.NO_IMAGE)
+        missing = sum(1 for r in rows if r.get("image") == media.NO_IMAGE)
+        say(f"Media: {have} of {len(rows)} rows have an image, {missing} say none was found, "
+            f"the rest are blank because the page has no image field")
     return rows
 
 
@@ -282,6 +284,11 @@ async def run(query: str, fields: list[str] | None = None, max_pages: int = 5,
         rows = dedupe(rows)
         if rows and (seeds or strategies.get("web")):
             rows = await _enrich_media(rows, say, fetcher=fetcher)
+        else:
+            media.say_missing(rows)
+        # the per-row notes about whether a page even offered an image field are
+        # for this decision only; they never reach the table or the Excel
+        rows = [{k: v for k, v in row.items() if not k.startswith("_")} for row in rows]
         if len(set(sources)) <= 1:
             for row in rows:
                 row.pop("source_page", None)

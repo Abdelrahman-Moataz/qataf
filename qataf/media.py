@@ -11,6 +11,12 @@ EMBED_HOSTS = ("youtube.com/embed/", "player.vimeo.com/", "dailymotion.com/embed
 NO_IMAGE = "no image found"
 NO_VIDEO = "no video found"
 
+# A blank cell and a "found nothing" cell mean different things: blank is "this
+# page has no image field at all, nothing to look for", the label is "there was
+# an image field and it came back empty".
+_IMG_TAG = re.compile(r"<img\b", re.I)
+_VIDEO_TAG_HINT = re.compile(r"<video\b|og:video|twitter:player", re.I)
+
 _META = re.compile(
     r"<meta[^>]+(?:property|name)=[\"'](og:image|og:image:secure_url|twitter:image|"
     r"og:video|og:video:secure_url|og:video:url|twitter:player)[\"'][^>]+content=[\"']([^\"']+)[\"']",
@@ -87,11 +93,34 @@ def videos(html: str, base: str, limit: int = 4) -> list[str]:
     return out[:limit]
 
 
+def has_image_field(html: str) -> bool:
+    """Did the page offer an image field at all, even an empty one?"""
+    if not html:
+        return False
+    if _IMG_TAG.search(html):
+        return True
+    return any("image" in m.group(1).lower() for m in _META.finditer(html))
+
+
+def has_video_field(html: str) -> bool:
+    """Did the page offer a video field at all? A generic iframe does not count."""
+    if not html:
+        return False
+    if _VIDEO_TAG_HINT.search(html):
+        return True
+    return any("video" in m.group(1).lower() or m.group(1).lower() == "twitter:player"
+               for m in _META.finditer(html))
+
+
 def say_missing(rows: list[dict]) -> list[dict]:
-    """A cell that says why it is empty, instead of an empty cell."""
+    """Blank when there was nothing to look for; the label only when we looked and found nothing."""
     for row in rows:
         if not str(row.get("image") or "").strip():
-            row["image"] = NO_IMAGE
+            row["image"] = NO_IMAGE if row.pop("_image_field", False) else ""
+        else:
+            row.pop("_image_field", None)
         if not str(row.get("video") or "").strip():
-            row["video"] = NO_VIDEO
+            row["video"] = NO_VIDEO if row.pop("_video_field", False) else ""
+        else:
+            row.pop("_video_field", None)
     return rows

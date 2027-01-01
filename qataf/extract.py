@@ -123,7 +123,12 @@ def _from_jsonld(obj: dict, base: str) -> dict:
         img = img.get("url")
     if isinstance(img, list):
         img = img[0] if img else ""
-    row["image"] = _abs(base, img) if isinstance(img, str) else ""
+    if "image" in obj:
+        row["_image_field"] = True
+    if "video" in obj:
+        row["_video_field"] = True
+    if isinstance(img, str) and img.strip():
+        row["image"] = _abs(base, img)  # an empty image field stays empty on purpose
     return {k: v for k, v in row.items() if v}
 
 
@@ -186,10 +191,15 @@ def _card_row(card: Tag, base: str) -> dict:
     if phone and len(re.sub(r"\D", "", phone.group(0))) >= 8:
         row["phone"] = phone.group(0).strip()
     img = card.find("img")
-    if img:
+    if img is not None:
+        # the card carries an image field: if no usable address comes out of it,
+        # the row will say "no image found" rather than stay blank
+        row["_image_field"] = True
         src = img.get("src") or img.get("data-src") or img.get("data-lazy-src")
         if src:
             row["image"] = _abs(base, src)
+    if card.find(["video", "source"]) is not None:
+        row["_video_field"] = True
     desc = ""
     for p in card.find_all("p"):
         t = p.get_text(" ", strip=True)
