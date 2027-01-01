@@ -190,6 +190,11 @@ async def run(query: str, fields: list[str] | None = None, max_pages: int = 5,
                     for row in recipe_rows:
                         row.setdefault("source_page", got["url"])
                     rows.extend(recipe_rows)
+                    if paginate and len(opened) < page_cap:
+                        nxt = discover.next_page(got["html"], got["url"])
+                        if nxt and nxt not in opened:
+                            say(f"  next page: {nxt}")
+                            queue.append({"url": nxt, "title": ""})
                     continue
                 strategies["recipe-miss"] = strategies.get("recipe-miss", 0) + 1
                 say(f"  the saved recipe for {recipe['domain']} matched nothing on this page: the page changed, so nothing was guessed")

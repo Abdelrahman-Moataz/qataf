@@ -146,6 +146,11 @@ def detail_fields(html: str, base: str) -> dict:
     if price:
         start = max(0, price.start() - 4)
         out["price"] = soup.get_text(" ", strip=True)[start:price.end() + 12].strip()
+    text = out.get("description")
+    if text:
+        half = len(text) // 2
+        if half > 30 and text[:half].strip() == text[half:].strip():
+            out["description"] = text[:half].strip()
     pics = media.gallery(html, base)
     if pics:
         out["image"] = pics[0]
