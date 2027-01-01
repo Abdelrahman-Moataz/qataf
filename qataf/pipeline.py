@@ -14,64 +14,77 @@ from .extract import dedupe, extract, order_columns
 from .fetch import Fetcher
 
 
-async def _detail(rows: list[dict], say, limit: int = 12) -> list[dict]:
+async def _open(fetcher, link: str, escalate: bool = True) -> str:
+    """One page for a row's own link: one try, a short gap, Scrapling when it is turned away."""
+    if fetcher is not None:
+        got = await fetcher.get(link, attempts=1, escalate=escalate, gap=0.25, timeout=12)
+        return got["html"] if not got["error"] else ""
+    try:
+        async with httpx.AsyncClient(follow_redirects=True, timeout=20) as client:
+            resp = await client.get(link)
+        return resp.text if resp.status_code == 200 else ""
+    except Exception:
+        return ""
+
+
+async def _detail(rows: list[dict], say, limit: int = 12, fetcher=None,
+                  budget: float = 30.0) -> list[dict]:
     """Open each item's own page for the fields a listing never shows."""
     done = 0
-    async with httpx.AsyncClient(follow_redirects=True, timeout=20,
-                                 headers={"User-Agent": "Qataf/1.0 (+open source scraper)"}) as client:
-        for row in rows:
-            if done >= limit:
-                break
-            link = str(row.get("link") or "")
-            if not link.startswith("http"):
-                continue
-            done += 1
-            say(f"  item {done}/{min(limit, len(rows))}: {link[:70]}")
-            try:
-                resp = await client.get(link)
-                html = resp.text if resp.status_code == 200 else ""
-            except Exception:
-                html = ""
-            if not html:
-                say("    could not open this item, left the row as it is")
-                continue
-            extra = learn.detail_fields(html, link)
-            for key, value in extra.items():
-                if key in ("image", "gallery", "video"):
-                    if not row.get(key) or row.get(key) in ("no image found", "no video found"):
-                        row[key] = value
-                elif not row.get(key):
+    deadline = time.monotonic() + budget
+    for row in rows:
+        if done >= limit:
+            break
+        if time.monotonic() > deadline:
+            say(f"  stopped after {done} item pages so the run stays quick")
+            break
+        link = str(row.get("link") or "")
+        if not link.startswith("http"):
+            continue
+        done += 1
+        say(f"  item {done}/{min(limit, len(rows))}: {link[:70]}")
+        html = await _open(fetcher, link)
+        if not html:
+            say("    could not open this item, left the row as it is")
+            continue
+        extra = learn.detail_fields(html, link)
+        for key, value in extra.items():
+            if key in ("image", "gallery", "video"):
+                if not row.get(key) or row.get(key) in ("no image found", "no video found"):
                     row[key] = value
+            elif not row.get(key):
+                row[key] = value
     return rows
 
 
-async def _enrich_media(rows: list[dict], say, limit: int = 20) -> list[dict]:
+async def _enrich_media(rows: list[dict], say, limit: int = 20, fetcher=None,
+                        budget: float = 25.0) -> list[dict]:
     """Open each row's page once: its pictures and any direct video link."""
     done = 0
-    async with httpx.AsyncClient(follow_redirects=True, timeout=20,
-                                 headers={"User-Agent": "Qataf/1.0 (+open source scraper)"}) as client:
-        for row in rows:
-            link = str(row.get("link") or "")
-            if not link.startswith("http") or "openstreetmap.org" in link:
-                continue
-            if done >= limit:
-                break
-            done += 1
-            try:
-                resp = await client.get(link)
-                html = resp.text if resp.status_code == 200 else ""
-            except Exception:
-                html = ""
-            if not html:
-                continue
-            imgs = media.gallery(html, link)
-            vids = media.videos(html, link)
-            if imgs:
-                if not row.get("image"):
-                    row["image"] = imgs[0]
-                row["gallery"] = ", ".join(imgs)
-            if vids:
-                row["video"] = ", ".join(vids)
+    deadline = time.monotonic() + budget
+    for row in rows:
+        link = str(row.get("link") or "")
+        if not link.startswith("http") or "openstreetmap.org" in link:
+            continue
+        if done >= limit:
+            break
+        if row.get("image") and row.get("image") != media.NO_IMAGE:
+            continue  # the listing already gave a picture; no need to open its page
+        if time.monotonic() > deadline:
+            say(f"  stopped looking for pictures after {done} pages so the run stays quick")
+            break
+        done += 1
+        html = await _open(fetcher, link, escalate=False)
+        if not html:
+            continue
+        imgs = media.gallery(html, link)
+        vids = media.videos(html, link)
+        if imgs:
+            if not row.get("image"):
+                row["image"] = imgs[0]
+            row["gallery"] = ", ".join(imgs)
+        if vids:
+            row["video"] = ", ".join(vids)
     media.say_missing(rows)
     if rows:
         have = sum(1 for r in rows if r.get("image") != media.NO_IMAGE)
@@ -95,6 +108,10 @@ async def run(query: str, fields: list[str] | None = None, max_pages: int = 5,
     place_note = ""
 
     fetcher = Fetcher()
+    if fetcher.use_scrapling and fetch.scrapling_ready():
+        say(f"Scrapling {fetch.scrapling_version()} is on: a page that turns a plain client away gets a second try")
+    else:
+        say(fetch.scrapling_note() + " — the plain client is all there is")
     try:
         lines = [ln.strip() for ln in query.splitlines() if ln.strip()]
         urls = [ln for ln in lines if discover.looks_like_url(ln)]
@@ -164,6 +181,9 @@ async def run(query: str, fields: list[str] | None = None, max_pages: int = 5,
                 strategies["robots-skip"] = strategies.get("robots-skip", 0) + 1
                 continue
             got = await fetcher.get(url)
+            if got.get("via") == "scrapling" and not got["error"]:
+                kb = max(1, len(got["html"]) // 1024)
+                say(f"  the plain client was turned away, Scrapling fetched it (HTTP {got['status']}, {kb} KB)")
             if signed_in and not got["error"]:
                 reason = politeness.wall(got["html"], 200)
                 if reason:
@@ -200,6 +220,19 @@ async def run(query: str, fields: list[str] | None = None, max_pages: int = 5,
                 say(f"  the saved recipe for {recipe['domain']} matched nothing on this page: the page changed, so nothing was guessed")
                 continue
             page = extract(got["html"], got["url"])
+            if (len(page["rows"]) < 3 and got.get("via") != "scrapling"
+                    and fetcher.use_scrapling and fetch.scrapling_ready()):
+                say("  almost nothing in that page, asking again with a browser fingerprint")
+                alt = await fetcher.strong(got["url"])
+                if alt["html"] and not alt["error"]:
+                    alt_page = extract(alt["html"], alt["url"])
+                    if len(alt_page["rows"]) > len(page["rows"]):
+                        say(f"  Scrapling got {len(alt_page['rows'])} rows where the plain client got {len(page['rows'])}")
+                        page = alt_page
+                        got = {**got, "url": alt["url"], "html": alt["html"],
+                               "status": alt["status"], "via": "scrapling"}
+                else:
+                    say(f"  Scrapling could not open it either: {alt['error'] or 'empty page'}")
             if len(page["rows"]) < 3 and render_js:
                 say("  the page builds itself with JavaScript, opening it in Chrome")
                 dom = fetch.render(got["url"])
@@ -228,10 +261,10 @@ async def run(query: str, fields: list[str] | None = None, max_pages: int = 5,
                     queue.append({"url": nxt, "title": ""})
 
         if detail and rows:
-            rows = await _detail(rows, say, detail_limit)
+            rows = await _detail(rows, say, detail_limit, fetcher)
         rows = dedupe(rows)
         if rows and (seeds or strategies.get("web")):
-            rows = await _enrich_media(rows, say)
+            rows = await _enrich_media(rows, say, fetcher=fetcher)
         if len(set(sources)) <= 1:
             for row in rows:
                 row.pop("source_page", None)

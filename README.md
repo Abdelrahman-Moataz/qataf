@@ -99,3 +99,22 @@ A saved run keeps its last result. Every later run reports only what moved: new 
 ## Manners
 
 robots.txt is checked before every page, and a page that shows a sign-in wall or a challenge stops the run instead of being retried. Signed-in pages are read in your own Chrome profile on your own machine only; the tool never types a password or a code.
+
+## Scrapling: a link that comes back empty
+
+Plenty of sites turn a plain HTTP client away whatever headers it sends: they read the TLS fingerprint, answer 403, or hand back a "checking your browser" shell. Those are the links that used to come back empty.
+
+Every fetch now goes through two attempts:
+
+1. the plain client (fast, no browser), and
+2. when it is turned away (403, 429, 5xx, a timeout, a page under 1.5 KB, or a challenge page), [Scrapling](https://github.com/D4Vinci/Scrapling)'s `Fetcher`, which speaks through `curl_cffi` with a real browser's TLS/HTTP2 signature.
+
+The run log says which one got the page (`the plain client was turned away, Scrapling fetched it (HTTP 200, 2126 KB)`), and a host that turned us away once is asked through Scrapling first for the rest of the run, so item pages behind it do not each pay a timeout. If Scrapling is not installed the tool works exactly as before and says so in the log.
+
+`USE_SCRAPLING=0` turns the second attempt off.
+
+Measured on real links: noon.com (plain client timed out, 0 rows → 77 rows), carrefour egypt (53 bytes → 42 rows), zillow (403 → 42 rows from its JSON-LD), walmart and airbnb (empty shell → real pages, but their robots.txt says no for a search path so the tool still refuses them), jumia (403 to both, nothing invented), reddit (robots.txt says no).
+
+`requirements.txt` names the pieces Scrapling's HTTP fetcher needs instead of the full `scrapling[fetchers]` extra, because that extra also pulls playwright (a second ~170 MB browser driver a serverless host cannot run). On your own machine, `pip install "scrapling[fetchers]"` adds the browser fetchers too.
+
+`/api/health` reports `scrapling` and `scrapling_version`.

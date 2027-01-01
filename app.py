@@ -163,6 +163,8 @@ def health():
         "model": llm.MODEL,
         "mode": "sync" if SYNC else "job",
         "chrome": bool(fetch.chrome_path()),
+        "scrapling": fetch.scrapling_ready(),
+        "scrapling_version": fetch.scrapling_version(),
     }
 
 
@@ -257,19 +259,14 @@ def _start_scheduler() -> None:
 @app.post("/api/learn/read")
 def learn_read(req: LearnRequest):
     """Fetch the page once and say what it would pull, so he can mark it by hand."""
-    import httpx
-
     url = req.url.strip()
     if not url.startswith("http"):
         url = "https://" + url
-    try:
-        resp = httpx.get(url, follow_redirects=True, timeout=25,
-                         headers={"User-Agent": "Qataf/1.0 (+open source scraper)"})
-        html = resp.text
-    except Exception as exc:  # noqa: BLE001
-        raise HTTPException(400, f"Could not open that page: {type(exc).__name__}") from exc
-    if resp.status_code != 200 or not html:
-        raise HTTPException(400, f"The page answered {resp.status_code}")
+    got = fetch.smart_get_sync(url, timeout=30)
+    html = got["html"]
+    if got["error"] or not html:
+        raise HTTPException(400, f"Could not open that page: {got['error'] or 'the page came back empty'}")
+    url = got["url"] or url
     out = learn.read(html, url)
     out["domain"] = recipes.domain_of(url)
     out["existing"] = bool(recipes.for_domain(url))
@@ -278,17 +275,14 @@ def learn_read(req: LearnRequest):
 
 @app.post("/api/learn/preview")
 def learn_preview(req: PreviewRequest):
-    import httpx
-
     url = req.url.strip()
     if not url.startswith("http"):
         url = "https://" + url
-    try:
-        resp = httpx.get(url, follow_redirects=True, timeout=25,
-                         headers={"User-Agent": "Qataf/1.0 (+open source scraper)"})
-        html = resp.text
-    except Exception as exc:  # noqa: BLE001
-        raise HTTPException(400, f"Could not open that page: {type(exc).__name__}") from exc
+    got = fetch.smart_get_sync(url, timeout=30)
+    html = got["html"]
+    if got["error"] or not html:
+        raise HTTPException(400, f"Could not open that page: {got['error'] or 'the page came back empty'}")
+    url = got["url"] or url
     rows = learn.extract(html, url, req.fields)
     if not rows:
         return {"rows": [], "total": 0,
