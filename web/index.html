@@ -705,6 +705,7 @@ async function saveRecipe(){
   const d = await r.json();
   if(!r.ok){ toast("Could not save: " + (d.detail || "error")); return; }
   toast("Recipe saved for " + d.domain);
+  recipeMirrorWrite([{ domain: d.domain, name: d.name, fields: d.fields }, ...recipeMirrorRead().filter(x=>x.domain !== d.domain)]);
   loadRecipes();
 }
 
@@ -721,11 +722,36 @@ $("lread").addEventListener("click", async ()=>{
   }catch(err){ $("lbox").innerHTML = '<div class="hint">' + esc(String(err.message).slice(0,140)) + '</div>'; }
 });
 
+function recipeMirrorRead(){
+  try{ return JSON.parse(localStorage.getItem("qataf_recipe_mirror") || "[]"); }catch(e){ return []; }
+}
+function recipeMirrorWrite(items){
+  try{ localStorage.setItem("qataf_recipe_mirror", JSON.stringify(items.slice(0,30))); }catch(e){}
+}
+async function restoreRecipes(){
+  const mine = recipeMirrorRead();
+  if(!mine.length) return 0;
+  let made = 0;
+  for(const r of mine){
+    try{
+      const res = await fetch("/api/recipes", { method:"POST", headers:{"content-type":"application/json"},
+        body: JSON.stringify({ domain: r.domain, name: r.name, fields: r.fields }) });
+      if(res.ok) made += 1;
+    }catch(e){}
+  }
+  return made;
+}
+
 async function loadRecipes(){
   try{
     const r = await fetch("/api/recipes"); const d = await r.json();
     const items = d.recipes || [];
-    if(!items.length){ $("rlist").innerHTML = ""; return; }
+    if(!items.length){
+      $("rlist").innerHTML = "";
+      if(await restoreRecipes()){ return loadRecipes(); }
+      return;
+    }
+    recipeMirrorWrite(items);
     $("rlist").innerHTML = '<div class="saved">' + items.map(x =>
       '<div class="srow" data-id="' + x.id + '"><span class="q">' + esc(x.name) + '</span>'
       + '<span class="smeta">' + esc(x.domain) + ' · ' + Object.keys(x.fields).filter(k=>!k.startsWith("__")).length + ' fields · '
@@ -738,7 +764,9 @@ $("rlist").addEventListener("click", async (e)=>{
   const btn = e.target.closest("button[data-act=del]");
   if(!btn) return;
   const id = btn.closest(".srow").dataset.id;
+  const name = btn.closest(".srow").querySelector(".smeta") ? btn.closest(".srow").querySelector(".smeta").textContent.split(" · ")[0] : "";
   await fetch("/api/recipes/" + id, { method:"DELETE" });
+  if(name) recipeMirrorWrite(recipeMirrorRead().filter(x=>x.domain !== name));
   toast("Recipe deleted");
   loadRecipes();
 });
