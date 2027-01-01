@@ -48,3 +48,11 @@ def test_scrapling_is_optional_and_says_so():
     assert note.startswith("Scrapling")
     if not fetch.scrapling_ready():
         assert "not available" in note
+
+
+def test_firecrawl_is_the_third_tier_and_can_be_switched_off(monkeypatch):
+    monkeypatch.setenv("USE_FIRECRAWL", "1")
+    assert fetch.firecrawl_note().startswith("Firecrawl")
+    monkeypatch.setenv("USE_FIRECRAWL", "0")
+    assert fetch.firecrawl_ready() is False
+    assert "off" in fetch.firecrawl_note()

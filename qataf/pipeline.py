@@ -112,6 +112,7 @@ async def run(query: str, fields: list[str] | None = None, max_pages: int = 5,
         say(f"Scrapling {fetch.scrapling_version()} is on: a page that turns a plain client away gets a second try")
     else:
         say(fetch.scrapling_note() + " — the plain client is all there is")
+    say(f"Last resort: {fetch.firecrawl_note()}")
     try:
         lines = [ln.strip() for ln in query.splitlines() if ln.strip()]
         urls = [ln for ln in lines if discover.looks_like_url(ln)]
@@ -181,9 +182,12 @@ async def run(query: str, fields: list[str] | None = None, max_pages: int = 5,
                 strategies["robots-skip"] = strategies.get("robots-skip", 0) + 1
                 continue
             got = await fetcher.get(url)
-            if got.get("via") == "scrapling" and not got["error"]:
+            if not got["error"] and got.get("via") in ("scrapling", "firecrawl"):
                 kb = max(1, len(got["html"]) // 1024)
-                say(f"  the plain client was turned away, Scrapling fetched it (HTTP {got['status']}, {kb} KB)")
+                if got["via"] == "scrapling":
+                    say(f"  the plain client was turned away, Scrapling fetched it (HTTP {got['status']}, {kb} KB)")
+                else:
+                    say(f"  both the plain client and Scrapling were turned away, Firecrawl fetched it (HTTP {got['status']}, {kb} KB)")
             if signed_in and not got["error"]:
                 reason = politeness.wall(got["html"], 200)
                 if reason:
@@ -233,6 +237,19 @@ async def run(query: str, fields: list[str] | None = None, max_pages: int = 5,
                                "status": alt["status"], "via": "scrapling"}
                 else:
                     say(f"  Scrapling could not open it either: {alt['error'] or 'empty page'}")
+            if (len(page["rows"]) < 3 and got.get("via") not in ("firecrawl",)
+                    and fetch.firecrawl_ready()):
+                say("  still nothing usable, asking Firecrawl to render the page")
+                alt = await fetcher.firecrawl(got["url"])
+                if alt["html"] and not alt["error"]:
+                    alt_page = extract(alt["html"], alt["url"])
+                    if len(alt_page["rows"]) > len(page["rows"]):
+                        say(f"  Firecrawl got {len(alt_page['rows'])} rows where the others got {len(page['rows'])}")
+                        page = alt_page
+                        got = {**got, "url": alt["url"], "html": alt["html"],
+                               "status": alt["status"], "via": "firecrawl"}
+                else:
+                    say(f"  Firecrawl could not open it either: {alt['error'] or 'empty page'}")
             if len(page["rows"]) < 3 and render_js:
                 say("  the page builds itself with JavaScript, opening it in Chrome")
                 dom = fetch.render(got["url"])

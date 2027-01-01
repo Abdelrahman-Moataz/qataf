@@ -116,6 +116,76 @@ def scrapling_get(url: str, timeout: float = 30.0, proxy: str | None = None) -> 
             "error": f"HTTP {status}" if status >= 400 else ""}
 
 
+# --- Firecrawl ---------------------------------------------------------------
+# The last resort: when the plain client AND Scrapling are both turned away, or
+# both come back with a shell that holds no data, Firecrawl renders the page in
+# a real browser on its own side and hands back the HTML. It works keyless (no
+# account, no key) with a free daily cap per IP address; a FIRECRAWL_API_KEY,
+# when one is set, just raises that cap.
+FIRECRAWL_URL = os.environ.get("FIRECRAWL_API_URL", "https://api.firecrawl.dev/v2/scrape")
+_FIRECRAWL: dict = {"blocked_until": 0.0, "note": ""}
+
+
+def firecrawl_ready() -> bool:
+    if not _bool_env("USE_FIRECRAWL", True):
+        return False
+    return time.monotonic() >= _FIRECRAWL["blocked_until"]
+
+
+def firecrawl_note() -> str:
+    if not _bool_env("USE_FIRECRAWL", True):
+        return "Firecrawl is off (USE_FIRECRAWL=0)"
+    if time.monotonic() < _FIRECRAWL["blocked_until"]:
+        return _FIRECRAWL["note"] or "Firecrawl is resting after its daily cap"
+    key = os.environ.get("FIRECRAWL_API_KEY")
+    return "Firecrawl keyless" if not key else "Firecrawl with a key"
+
+
+def firecrawl_get(url: str, timeout: float = 60.0) -> dict:
+    """One page through Firecrawl's scrape API. Same shape as the others."""
+    if not _bool_env("USE_FIRECRAWL", True):
+        return {"url": url, "status": 0, "html": "", "error": "Firecrawl is off", "via": "firecrawl"}
+    if not firecrawl_ready():
+        return {"url": url, "status": 0, "html": "", "via": "firecrawl",
+                "error": _FIRECRAWL["note"] or "Firecrawl's daily cap is used up"}
+    payload = {
+        "url": url,
+        "formats": ["html"],
+        "onlyMainContent": False,
+        "timeout": int(min(60.0, max(15.0, timeout)) * 1000),
+    }
+    headers = {"content-type": "application/json"}
+    key = os.environ.get("FIRECRAWL_API_KEY")
+    if key:
+        headers["Authorization"] = f"Bearer {key}"
+    try:
+        resp = httpx.post(FIRECRAWL_URL, json=payload, headers=headers, timeout=timeout)
+    except Exception as exc:  # noqa: BLE001 - surfaced to the run log
+        return {"url": url, "status": 0, "html": "", "via": "firecrawl",
+                "error": f"{type(exc).__name__}: {exc}"}
+    if resp.status_code == 429:
+        _FIRECRAWL["blocked_until"] = time.monotonic() + 900
+        _FIRECRAWL["note"] = "Firecrawl's keyless daily cap is used up (429)"
+        return {"url": url, "status": 429, "html": "", "via": "firecrawl",
+                "error": "Firecrawl's keyless daily cap is used up (429)"}
+    if resp.status_code >= 400:
+        return {"url": url, "status": resp.status_code, "html": "", "via": "firecrawl",
+                "error": f"HTTP {resp.status_code} from Firecrawl"}
+    try:
+        body = resp.json()
+    except Exception:  # noqa: BLE001
+        return {"url": url, "status": resp.status_code, "html": "", "via": "firecrawl",
+                "error": "Firecrawl answered something that is not JSON"}
+    data = body.get("data") or {}
+    html = data.get("html") or ""
+    final = str((data.get("metadata") or {}).get("url") or url)
+    if not html:
+        return {"url": final, "status": resp.status_code, "html": "", "via": "firecrawl",
+                "error": body.get("error") or "Firecrawl returned no page"}
+    return {"url": final, "status": int((data.get("metadata") or {}).get("statusCode") or 200),
+            "html": html, "via": "firecrawl", "error": ""}
+
+
 def turned_away(res: dict | None) -> bool:
     """Would a person see more here than we did? True when the page is worth a second try."""
     if not res:
@@ -162,6 +232,10 @@ def smart_get_sync(url: str, timeout: float = 30.0) -> dict:
     res = _plain_get_sync(url, timeout)
     if turned_away(res) and scrapling_ready():
         alt = scrapling_get(res.get("url") or url, timeout)
+        if better(alt, res):
+            res = alt
+    if turned_away(res) and firecrawl_ready():
+        alt = firecrawl_get(res.get("url") or url, timeout)
         if better(alt, res):
             return alt
     return res
@@ -290,8 +364,21 @@ class Fetcher:
             if better(alt, result):
                 if host:
                     self._scrapling_hosts.add(host)
+                result = alt
+        if escalate and turned_away(result) and firecrawl_ready():
+            alt = await self.firecrawl(result.get("url") or url, gap)
+            if better(alt, result):
                 return alt
         return result
+
+    async def firecrawl(self, url: str, gap: float | None = None) -> dict:
+        """Last resort: Firecrawl's browser, when the other two were turned away."""
+        if not firecrawl_ready():
+            return {"url": url, "status": 0, "html": "", "via": "firecrawl",
+                    "error": firecrawl_note()}
+        host = urllib.parse.urlsplit(url).netloc
+        await self._wait_turn(host, gap)
+        return await asyncio.to_thread(firecrawl_get, url, max(60.0, self.timeout))
 
     async def post_form(self, url: str, data: dict) -> dict:
         host = urllib.parse.urlsplit(url).netloc

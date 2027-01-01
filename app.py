@@ -165,6 +165,8 @@ def health():
         "chrome": bool(fetch.chrome_path()),
         "scrapling": fetch.scrapling_ready(),
         "scrapling_version": fetch.scrapling_version(),
+        "firecrawl": fetch.firecrawl_ready(),
+        "firecrawl_note": fetch.firecrawl_note(),
     }
 
 

@@ -118,3 +118,15 @@ Measured on real links: noon.com (plain client timed out, 0 rows → 77 rows), c
 `requirements.txt` names the pieces Scrapling's HTTP fetcher needs instead of the full `scrapling[fetchers]` extra, because that extra also pulls playwright (a second ~170 MB browser driver a serverless host cannot run). On your own machine, `pip install "scrapling[fetchers]"` adds the browser fetchers too.
 
 `/api/health` reports `scrapling` and `scrapling_version`.
+
+## Firecrawl: the third and last try
+
+Some pages are still closed after the plain client and Scrapling: an IP-level block, or a page whose content only exists after JavaScript runs. For those, and only those, the tool asks [Firecrawl](https://firecrawl.dev) to render the page in its own browser and hand back the HTML.
+
+The order is fixed: plain client, then Scrapling, then Firecrawl. A page that either of the first two returns properly never reaches Firecrawl, so the free allowance is spent only on the links that would otherwise come back empty.
+
+Firecrawl runs **keyless**: no account, no key, no card. Its free tier is capped per IP address per day by two limits, a request count and a credit budget, and a 429 means that day's allowance is gone; the tool then stops asking for 15 minutes and the run log says so instead of retrying. Setting `FIRECRAWL_API_KEY` raises the cap to a free 1,000-credit account; it is optional and nothing is signed up for.
+
+`USE_FIRECRAWL=0` switches the third try off. `/api/health` reports `firecrawl` and `firecrawl_note`.
+
+Measured on the sites that failed with the first two: jumia.com.eg 0 rows (403 to both) → 119 rows with prices in 7 s; producthunt.com 0 rows (403 to both) → 21 rows. Sites whose robots.txt says no are still refused before any of the three is asked.
